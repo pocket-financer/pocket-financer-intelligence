@@ -102,6 +102,7 @@ def test_release_manifest_validates_against_schema_assets_and_hashes() -> None:
 def test_profiles_currency_asset_and_reason_codes_match_python_runtime() -> None:
     validation_profile = _json(PROFILES / "extractor-validation.json")
     assert validation_profile["contract"] == "pocketfinancer.extractor-validation-profile/1"
+    assert validation_profile["span_coordinates"]["strict_coordinates_default"] is False
     account_profile = _json(PROFILES / "account-resolution.json")
     assert account_profile["contract"] == "pocketfinancer.account-resolution-profile/1"
     persistence_policy = _json(PROFILES / "persistence-policy.json")
@@ -165,6 +166,7 @@ def test_sanitized_goldens_are_grounded_and_parse_under_schema() -> None:
                     case["sms_body"],
                     primary_currency="INR",
                     enabled_profile_ids=("core-en", "india"),
+                    strict_span_coordinates=True,
                 )
             continue
         result = parse_and_normalize_extraction(
@@ -172,6 +174,7 @@ def test_sanitized_goldens_are_grounded_and_parse_under_schema() -> None:
             case["sms_body"],
             primary_currency="INR",
             enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
         )
         assert result.decision == case["expected"]["decision"]
         if result.transaction is not None:
@@ -234,7 +237,60 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         ),
         rollout_mode=RolloutMode.AUTOMATIC,
     )
-    jsonschema.validate(config.to_dict(), _schema("processing-config.schema.json"))
+    config_schema = _schema("processing-config.schema.json")
+    relaxed_dict = config.to_dict()
+    assert relaxed_dict["extractor"]["strict_span_coordinates"] is False
+    jsonschema.validate(relaxed_dict, config_schema)
+
+    strict_config = ProcessingConfigSnapshot(
+        operation_id=OPERATION_ID,
+        parent_operation_id=None,
+        source_ref_hash="1" * 64,
+        trigger=ProcessingTrigger.REALTIME,
+        created_at_epoch_ms=RECEIVED_AT + 100,
+        admission_epoch_ms=RECEIVED_AT,
+        release_id=PIPELINE_CONTRACT,
+        release_manifest_sha256="2" * 64,
+        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        unicode_behavior_version="unicode-scalar-nfkc-casefold",
+        currency_asset_sha256="3" * 64,
+        profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+        received_at_epoch_ms=RECEIVED_AT,
+        received_timestamp_provenance=TimestampProvenance.PLATFORM_RECEIVED,
+        timezone_id="Asia/Kolkata",
+        extractor=ExtractorRuntimeConfig(
+            eligible=True,
+            ineligibility_reason=None,
+            model_identifier="synthetic-local-model",
+            model_file_sha256="9" * 64,
+            model_identity_kind="file_sha256",
+            runtime_version="synthetic-runtime",
+            os_version="synthetic-os",
+            device_cohort="synthetic-device",
+            prompt_sha256="6" * 64,
+            grammar_sha256="7" * 64,
+            grammar_enabled=True,
+            strict_span_coordinates=True,
+            wire_transport=WireTransport.DIRECT_JSON,
+            validation_profile_sha256="8" * 64,
+        ),
+        rollout_mode=RolloutMode.AUTOMATIC,
+    )
+    strict_dict = strict_config.to_dict()
+    assert strict_dict["extractor"]["strict_span_coordinates"] is True
+    jsonschema.validate(strict_dict, config_schema)
+
+    missing_strict = json.loads(json.dumps(strict_dict))
+    del missing_strict["extractor"]["strict_span_coordinates"]
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(missing_strict, config_schema)
+
+    invalid_strict = json.loads(json.dumps(strict_dict))
+    invalid_strict["extractor"]["strict_span_coordinates"] = "true"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(invalid_strict, config_schema)
 
     coordinator = ExtractionCoordinator(
         _analyzer(),

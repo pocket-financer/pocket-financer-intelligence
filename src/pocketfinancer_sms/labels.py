@@ -363,6 +363,7 @@ def validate_canonical_label_v2(label: CanonicalLabelV2, source: str) -> None:
             source,
             primary_currency=event.currency,
             enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
         )
     except ValueError as exc:
         raise LabelValidationError("label_extractor_event_invalid") from exc

@@ -54,6 +54,21 @@ def _reject_json_constant(value: str) -> None:
     raise ValueError(value)
 
 
+def _has_surrogates(value: str) -> bool:
+    return any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+
+
+def _find_all_occurrences(source: str, text: str) -> list[int]:
+    occurrences: list[int] = []
+    search_from = 0
+    while True:
+        found = source.find(text, search_from)
+        if found == -1:
+            return occurrences
+        occurrences.append(found)
+        search_from = found + 1
+
+
 @dataclass(frozen=True, slots=True)
 class SourceSpan:
     """A zero-based, half-open Unicode-scalar source selection."""
@@ -75,22 +90,52 @@ class SourceSpan:
         ):
             raise ExtractionValidationError("extractor_evidence_out_of_bounds")
         text = source[start_scalar:end_scalar]
-        if any(0xD800 <= ord(char) <= 0xDFFF for char in text):
+        if _has_surrogates(text):
             raise ExtractionValidationError("extractor_evidence_out_of_bounds")
         return cls(start_scalar, end_scalar, text)
 
     @classmethod
-    def from_payload(cls, value: Any, source: str) -> "SourceSpan":
+    def from_payload(
+        cls, value: Any, source: str, *, strict_coordinates: bool = False
+    ) -> "SourceSpan":
         if not isinstance(value, dict) or set(value) != {
             "start_scalar",
             "end_scalar",
             "text",
         }:
             raise ExtractionValidationError("extractor_evidence_invalid")
-        expected = cls.from_source(source, value["start_scalar"], value["end_scalar"])
-        if not isinstance(value["text"], str) or value["text"] != expected.text:
+        start_scalar = value["start_scalar"]
+        end_scalar = value["end_scalar"]
+        text = value["text"]
+        if strict_coordinates:
+            expected = cls.from_source(source, start_scalar, end_scalar)
+            if not isinstance(text, str) or text != expected.text:
+                raise ExtractionValidationError("extractor_evidence_mismatch")
+            return expected
+        if (
+            isinstance(start_scalar, bool)
+            or isinstance(end_scalar, bool)
+            or not isinstance(start_scalar, int)
+            or not isinstance(end_scalar, int)
+        ):
+            raise ExtractionValidationError("extractor_evidence_out_of_bounds")
+        if not isinstance(text, str) or not text or _has_surrogates(text):
             raise ExtractionValidationError("extractor_evidence_mismatch")
-        return expected
+        if _has_surrogates(source):
+            raise ExtractionValidationError("extractor_evidence_out_of_bounds")
+        if (
+            0 <= start_scalar < end_scalar <= len(source)
+            and source[start_scalar:end_scalar] == text
+        ):
+            return cls(start_scalar, end_scalar, text)
+        occurrences = _find_all_occurrences(source, text)
+        if not occurrences:
+            raise ExtractionValidationError("extractor_evidence_mismatch")
+        if len(occurrences) == 1 or start_scalar < 0:
+            occ_start = occurrences[0]
+        else:
+            occ_start = min(occurrences, key=lambda occ: (abs(occ - start_scalar), occ))
+        return cls(occ_start, occ_start + len(text), text)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -213,6 +258,7 @@ def parse_and_normalize_extraction(
     *,
     primary_currency: str,
     enabled_profile_ids: tuple[str, ...] | list[str],
+    strict_span_coordinates: bool = False,
 ) -> ExtractionResult:
     """Parse exactly one output document, validate spans, then normalize semantics."""
 
@@ -240,11 +286,33 @@ def parse_and_normalize_extraction(
             raise ExtractionValidationError("extractor_missing_account")
         raise ExtractionValidationError("extractor_posted_field_set_invalid")
 
-    amount_value, amount_span = _field(payload["amount"], "value", source, "amount")
+    amount_value, amount_span = _field(
+        payload["amount"],
+        "value",
+        source,
+        "amount",
+        strict_coordinates=strict_span_coordinates,
+    )
     amount_currency = _required_string(payload["amount"], "currency", "extractor_currency_invalid")
-    direction_value, direction_span = _field(payload["direction"], "value", source, "direction")
-    account_value, account_span = _field(payload["account"], "reference", source, "account")
-    counterparty_value, counterparty_span = _nullable_counterparty(payload["counterparty"], source)
+    direction_value, direction_span = _field(
+        payload["direction"],
+        "value",
+        source,
+        "direction",
+        strict_coordinates=strict_span_coordinates,
+    )
+    account_value, account_span = _field(
+        payload["account"],
+        "reference",
+        source,
+        "account",
+        strict_coordinates=strict_span_coordinates,
+    )
+    counterparty_value, counterparty_span = _nullable_counterparty(
+        payload["counterparty"],
+        source,
+        strict_coordinates=strict_span_coordinates,
+    )
 
     profile_ids = tuple(enabled_profile_ids)
     profiles = resolve_profiles(profile_ids)
@@ -295,6 +363,7 @@ def collect_grounded_extractor_fields(
     *,
     primary_currency: str,
     enabled_profile_ids: tuple[str, ...] | list[str],
+    strict_span_coordinates: bool = False,
 ) -> tuple[ExtractorFieldEvidence, ...]:
     """Retain independently grounded fields without repairing an invalid result.
 
@@ -317,7 +386,13 @@ def collect_grounded_extractor_fields(
     fields: list[ExtractorFieldEvidence] = []
 
     try:
-        amount_value, amount_span = _field(payload.get("amount"), "value", source, "amount")
+        amount_value, amount_span = _field(
+            payload.get("amount"),
+            "value",
+            source,
+            "amount",
+            strict_coordinates=strict_span_coordinates,
+        )
     except ExtractionValidationError:
         pass
     else:
@@ -354,7 +429,11 @@ def collect_grounded_extractor_fields(
 
     try:
         direction_value, direction_span = _field(
-            payload.get("direction"), "value", source, "direction"
+            payload.get("direction"),
+            "value",
+            source,
+            "direction",
+            strict_coordinates=strict_span_coordinates,
         )
     except ExtractionValidationError:
         pass
@@ -379,7 +458,11 @@ def collect_grounded_extractor_fields(
 
     try:
         account_value, account_span = _field(
-            payload.get("account"), "reference", source, "account"
+            payload.get("account"),
+            "reference",
+            source,
+            "account",
+            strict_coordinates=strict_span_coordinates,
         )
     except ExtractionValidationError:
         pass
@@ -399,7 +482,9 @@ def collect_grounded_extractor_fields(
 
     try:
         counterparty_value, counterparty_span = _nullable_counterparty(
-            payload.get("counterparty"), source
+            payload.get("counterparty"),
+            source,
+            strict_coordinates=strict_span_coordinates,
         )
     except ExtractionValidationError:
         pass
@@ -495,14 +580,23 @@ def _legacy_span(evidence: EvidenceSpan | None) -> dict[str, Any] | None:
     return SourceSpan(evidence.start_char, evidence.end_char, evidence.text).to_dict()
 
 
-def _field(value: Any, value_key: str, source: str, field: str) -> tuple[str, SourceSpan]:
+def _field(
+    value: Any,
+    value_key: str,
+    source: str,
+    field: str,
+    *,
+    strict_coordinates: bool = False,
+) -> tuple[str, SourceSpan]:
     expected = {value_key, "evidence"}
     if field == "amount":
         expected.add("currency")
     if not isinstance(value, dict) or set(value) != expected:
         raise ExtractionValidationError(f"extractor_{field}_invalid")
     field_value = _required_string(value, value_key, f"extractor_{field}_invalid")
-    return field_value, SourceSpan.from_payload(value["evidence"], source)
+    return field_value, SourceSpan.from_payload(
+        value["evidence"], source, strict_coordinates=strict_coordinates
+    )
 
 
 def _required_string(value: Any, key: str, reason: str) -> str:
@@ -511,13 +605,20 @@ def _required_string(value: Any, key: str, reason: str) -> str:
     return value[key]
 
 
-def _nullable_counterparty(value: Any, source: str) -> tuple[str | None, SourceSpan | None]:
+def _nullable_counterparty(
+    value: Any,
+    source: str,
+    *,
+    strict_coordinates: bool = False,
+) -> tuple[str | None, SourceSpan | None]:
     if value is None:
         return None, None
     if not isinstance(value, dict) or set(value) != {"value", "evidence"}:
         raise ExtractionValidationError("extractor_counterparty_invalid")
     text = _required_string(value, "value", "extractor_counterparty_invalid")
-    return text, SourceSpan.from_payload(value["evidence"], source)
+    return text, SourceSpan.from_payload(
+        value["evidence"], source, strict_coordinates=strict_coordinates
+    )
 
 
 def _validate_currency_grounding(
