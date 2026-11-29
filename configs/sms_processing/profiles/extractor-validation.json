@@ -35,6 +35,7 @@
     "base": 0,
     "end": "exclusive",
     "exact_text_required": true,
+    "strict_coordinates_default": false,
     "unit": "unicode_scalar"
   }
 }

@@ -453,7 +453,7 @@ def _prevent_contract_downgrade(latest: dict[str, Any] | None, payload: dict[str
 
 def _source_span(value: Any, source: str) -> SourceSpan:
     try:
-        return SourceSpan.from_payload(value, source)
+        return SourceSpan.from_payload(value, source, strict_coordinates=True)
     except ValueError as exc:
         raise WorkbenchValidationError("annotation source span is invalid") from exc
 

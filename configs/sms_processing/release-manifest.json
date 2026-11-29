@@ -49,7 +49,7 @@
     {
       "path": "profiles/extractor-validation.json",
       "contract": "pocketfinancer.extractor-validation-profile/1",
-      "sha256": "e9677dd72e992539a730a009c260bd7c9893cfba643eb8ce6e7f56c8c404daff"
+      "sha256": "06583181b1102803ae489efa8cd65529409670607bd532043142b388b45229f9"
     },
     {
       "path": "profiles/india.json",
@@ -84,7 +84,7 @@
     {
       "path": "schemas/processing-config.schema.json",
       "contract": "pocketfinancer.processing-config/1",
-      "sha256": "d3c5afe1c1228e3d6ad79f3b6643bf0d819ec4c5b0bce5bf74fe9139ad1112bc"
+      "sha256": "80eaf5d5d76570dfb46c4bc4455c40c7181891adcdb9d386c5c62864a091de1b"
     },
     {
       "path": "schemas/processing-result.schema.json",
