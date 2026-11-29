@@ -108,7 +108,13 @@ receipt timestamp provenance must be `platform_received` or
 For `decision == "posted"`, mandatory fields (`amount`, `direction`, `account`)
 and optional `counterparty` must provide zero-based half-open **Unicode scalar**
 `SourceSpan` evidence (`start_scalar`, `end_scalar`, `text`) matching the exact
-immutable SMS substring:
+immutable SMS substring. By default (`strict_span_coordinates: false`, matching
+`profiles/extractor-validation.json`), runtime extraction uses relaxed verbatim
+matching—accepting exact coordinate matches on the fast path or resolving the
+nearest verbatim substring occurrence in the source when model-reported offsets
+are shifted, negative, or out of bounds—while enabling
+`strict_span_coordinates: true` (as well as ground-truth `CanonicalLabelV2`
+annotation/workbench validation) enforces exact scalar coordinates:
 
 - **Money**: `parse_money` uses isolated 64-digit `Decimal` precision to
   validate against `ISO_MINOR_UNITS` (`currency.json`) and signed 64-bit integer
