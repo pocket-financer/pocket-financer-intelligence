@@ -1106,3 +1106,188 @@ def test_coordinator_account_and_duplicate_blocks_eligibility() -> None:
     assert persisted.duplicate_assessment is not None
     assert persisted.duplicate_assessment.status == DuplicateStatus.ALREADY_PERSISTED
     assert "duplicate_already_persisted" in persisted.reason_codes
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize(
+    "bad_account",
+    [
+        None,
+        123,
+        [],
+        {"evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"}},
+        {
+            "reference": "XX1234",
+            "extra": 1,
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+        {
+            "reference": "",
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+        {
+            "reference": 1234,
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+    ],
+)
+def test_account_structural_errors_emit_registered_reference_invalid_code(
+    bad_account: object, strict: bool
+) -> None:
+    payload = _posted_dict(BASE_SOURCE)
+    payload["account"] = bad_account
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            BASE_SOURCE,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=strict,
+        )
+    assert exc_info.value.reason_code == "extractor_account_reference_invalid"
+
+
+@pytest.mark.parametrize("field", ["amount", "direction", "account", "counterparty"])
+@pytest.mark.parametrize("bad_evidence", [None, 123, "INR 1,250.00", True, []])
+def test_non_object_evidence_raises_extractor_evidence_invalid(
+    field: str, bad_evidence: object
+) -> None:
+    payload = _posted_dict(
+        "INR 1,250.00 was debited from account XX1234 at SHOP.",
+        counterparty={
+            "value": "SHOP",
+            "evidence": _span("INR 1,250.00 was debited from account XX1234 at SHOP.", "SHOP"),
+        },
+    )
+    source = "INR 1,250.00 was debited from account XX1234 at SHOP."
+    field_obj = dict(payload[field])  # type: ignore[arg-type]
+    field_obj["evidence"] = bad_evidence
+    payload[field] = field_obj
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_info.value.reason_code == "extractor_evidence_invalid"
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_full_source_surrogate_is_rejected_in_both_modes(strict: bool) -> None:
+    tainted_source = "INR 75.00 debited XX1234\ud800"
+    payload = _posted_dict(
+        tainted_source,
+        amount_text="INR 75.00",
+        amount_value="75.00",
+        direction_text="debited",
+        account_text="XX1234",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            tainted_source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=strict,
+        )
+    assert exc_info.value.reason_code == "extractor_evidence_out_of_bounds"
+
+    with pytest.raises(ExtractionValidationError) as direct_exc:
+        SourceSpan.from_source("INR 10 \ud800", 0, 3)
+    assert direct_exc.value.reason_code == "extractor_evidence_out_of_bounds"
+
+
+def test_large_integer_coordinates_and_strict_oob_precedence() -> None:
+    multi_source = "INR 100.00 debited from XX1234; fee INR 100.00 on XX1234"
+    for large_start, expected_start in [
+        (2_147_483_648, 36),
+        (10**25, 36),
+        (-(10**25), 0),
+    ]:
+        span = SourceSpan.from_payload(
+            {"start_scalar": large_start, "end_scalar": large_start + 10, "text": "INR 100.00"},
+            multi_source,
+            strict_coordinates=False,
+        )
+        assert span == SourceSpan(expected_start, expected_start + 10, "INR 100.00")
+
+        with pytest.raises(ExtractionValidationError) as exc_info:
+            SourceSpan.from_payload(
+                {
+                    "start_scalar": large_start,
+                    "end_scalar": large_start + 10,
+                    "text": "INR 100.00",
+                },
+                multi_source,
+                strict_coordinates=True,
+            )
+        assert exc_info.value.reason_code == "extractor_evidence_out_of_bounds"
+
+    with pytest.raises(ExtractionValidationError) as oob_exc:
+        SourceSpan.from_payload(
+            {"start_scalar": 0, "end_scalar": 999, "text": None},
+            BASE_SOURCE,
+            strict_coordinates=True,
+        )
+    assert oob_exc.value.reason_code == "extractor_evidence_out_of_bounds"
+
+
+def test_collect_grounded_fields_retains_amount_on_invalid_currency_and_salvages_around_arrays() -> None:
+    source = "INR 75.00 debited XX1234 at SHOP"
+    for bad_currency in ("", None, 123):
+        payload = _posted_dict(
+            source,
+            amount_text="INR 75.00",
+            amount_value="75.00",
+            currency=bad_currency,  # type: ignore[arg-type]
+        )
+        payload["direction"] = []
+        fields = collect_grounded_extractor_fields(
+            json.dumps(payload),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+        by_field = {item.field: item for item in fields}
+        assert list(by_field) == ["amount", "account"]
+        assert by_field["amount"].validation_state == "grounded_only"
+        assert by_field["amount"].originating_stage == "extractor_validation"
+        assert by_field["amount"].normalized_value is None
+        assert by_field["amount"].source_span == SourceSpan(0, 9, "INR 75.00")
+        assert by_field["account"].validation_state == "valid"
+
+
+def test_semantic_validation_precedence_checks_money_before_direction() -> None:
+    source = "INR 75.00 account XX1234"
+    invalid_amt_and_bad_dir = _posted_dict(
+        source,
+        amount_text="INR 75.00",
+        amount_value="bad",
+        direction_text="account",
+        direction_value="transfer",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_invalid:
+        parse_and_normalize_extraction(
+            json.dumps(invalid_amt_and_bad_dir),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_invalid.value.reason_code == "extractor_amount_invalid"
+
+    disagree_amt_and_bad_dir = _posted_dict(
+        source,
+        amount_text="INR 75.00",
+        amount_value="99.00",
+        direction_text="account",
+        direction_value="transfer",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_disagree:
+        parse_and_normalize_extraction(
+            json.dumps(disagree_amt_and_bad_dir),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_disagree.value.reason_code == "extractor_amount_value_disagreement"

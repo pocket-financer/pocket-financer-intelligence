@@ -87,12 +87,10 @@ class SourceSpan:
             or start_scalar < 0
             or end_scalar <= start_scalar
             or end_scalar > len(source)
+            or _has_surrogates(source)
         ):
             raise ExtractionValidationError("extractor_evidence_out_of_bounds")
-        text = source[start_scalar:end_scalar]
-        if _has_surrogates(text):
-            raise ExtractionValidationError("extractor_evidence_out_of_bounds")
-        return cls(start_scalar, end_scalar, text)
+        return cls(start_scalar, end_scalar, source[start_scalar:end_scalar])
 
     @classmethod
     def from_payload(
@@ -580,6 +578,13 @@ def _legacy_span(evidence: EvidenceSpan | None) -> dict[str, Any] | None:
     return SourceSpan(evidence.start_char, evidence.end_char, evidence.text).to_dict()
 
 
+_FIELD_INVALID_REASONS = {
+    "amount": "extractor_amount_invalid",
+    "direction": "extractor_direction_invalid",
+    "account": "extractor_account_reference_invalid",
+}
+
+
 def _field(
     value: Any,
     value_key: str,
@@ -591,9 +596,10 @@ def _field(
     expected = {value_key, "evidence"}
     if field == "amount":
         expected.add("currency")
+    reason = _FIELD_INVALID_REASONS.get(field, f"extractor_{field}_invalid")
     if not isinstance(value, dict) or set(value) != expected:
-        raise ExtractionValidationError(f"extractor_{field}_invalid")
-    field_value = _required_string(value, value_key, f"extractor_{field}_invalid")
+        raise ExtractionValidationError(reason)
+    field_value = _required_string(value, value_key, reason)
     return field_value, SourceSpan.from_payload(
         value["evidence"], source, strict_coordinates=strict_coordinates
     )

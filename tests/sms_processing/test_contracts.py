@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 from dataclasses import asdict
@@ -548,3 +549,42 @@ def test_output_contract_rejects_time_fields_and_utf16_offsets() -> None:
     payload["account"]["evidence"]["start_utf16"] = 22
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(payload, schema)
+
+
+def test_every_extractor_reason_code_is_registered_in_reason_codes_json() -> None:
+    registry = _json(PROFILES / "reason-codes.json")
+    registered = {
+        item["code"] for namespace in registry["namespaces"] for item in namespace["codes"]
+    }
+    extractor_src = (ROOT / "src" / "pocketfinancer_sms" / "extractor.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(extractor_src)
+    emitted: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "_FIELD_INVALID_REASONS":
+                    assert isinstance(node.value, ast.Dict)
+                    for val in node.value.values:
+                        assert isinstance(val, ast.Constant) and isinstance(val.value, str)
+                        emitted.add(val.value)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ExtractionValidationError"
+        ):
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                emitted.add(arg.value)
+            else:
+                assert isinstance(arg, ast.Name) and arg.id == "reason"
+
+    assert {
+        "extractor_account_reference_invalid",
+        "extractor_evidence_invalid",
+        "extractor_evidence_out_of_bounds",
+        "extractor_evidence_mismatch",
+        "extractor_amount_value_disagreement",
+    } <= emitted
+    assert emitted <= registered
