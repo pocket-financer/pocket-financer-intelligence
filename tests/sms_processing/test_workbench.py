@@ -544,6 +544,17 @@ def test_v2_invalid_grounding_and_decision_do_not_append_revision(tmp_path: Path
             payload=payload,
         )
     assert store.current_revision(source_id, "reviewer-one") == 0
+    bad_offset = _posted_v2_payload(record)
+    bad_offset["event"]["account_span"]["start_scalar"] = 0
+    bad_offset["event"]["account_span"]["end_scalar"] = 6
+    with pytest.raises(WorkbenchValidationError, match="annotation source span is invalid"):
+        service.submit(
+            source_id=source_id,
+            reviewer_id="reviewer-one",
+            expected_revision=0,
+            payload=bad_offset,
+        )
+    assert store.current_revision(source_id, "reviewer-one") == 0
     payload = _posted_v2_payload(record)
     payload["decision"] = "unknown"
     payload["event"] = None

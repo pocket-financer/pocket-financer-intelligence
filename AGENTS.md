@@ -17,6 +17,8 @@ schemas, tests, scripts, workflows, or documentation.
    `pocket-financer-ios`) during intelligence-scoped tasks; inspect them
    read-only if verifying contract alignment and propagate changes explicitly
    via `scripts/sync_native_assets.py`.
+4. **Codebase ownership**: For tasks assigned by the user, the coding agent is
+   the owner of this codebase with complete authority over its code and design.
 
 ## Working environment (WSL Ubuntu & Python 3.11)
 

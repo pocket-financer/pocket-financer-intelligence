@@ -143,6 +143,7 @@ def test_processing_config_hashing_immutability_and_runtime_guards() -> None:
     payload = config.to_dict()
     assert payload["contract"] == PIPELINE_CONTRACT
     assert payload["extractor"]["parser_deadline_ms"] == 0
+    assert payload["extractor"]["strict_span_coordinates"] is False
     assert payload["received_timestamp"] == {
         "epoch_ms": 1_699_999_999_000,
         "provenance": "platform_received",
@@ -151,6 +152,15 @@ def test_processing_config_hashing_immutability_and_runtime_guards() -> None:
     }
     assert payload["config_hash"] == config.config_hash
     assert replace(config, primary_currency="USD").config_hash != config.config_hash
+    assert (
+        replace(
+            config,
+            extractor=replace(config.extractor, strict_span_coordinates=True),
+        ).config_hash
+        != config.config_hash
+    )
+    with pytest.raises(ValueError, match="strict span coordinates"):
+        replace(config.extractor, strict_span_coordinates="false")  # type: ignore[arg-type]
 
     # System-managed Apple FM runtime requires no GGUF hash and allows apple_fm_guided_flat.
     apple_runtime = ExtractorRuntimeConfig(
@@ -229,6 +239,17 @@ def test_canonical_label_v2_validation_and_direct_extractor_projection() -> None
     with pytest.raises(LabelValidationError, match="label_extractor_event_invalid"):
         project_extractor_target(
             replace(label, event=replace(label.event, account_span=label.event.direction_span)),
+            source,
+        )
+    with pytest.raises(LabelValidationError, match="label_amount_span_invalid"):
+        validate_canonical_label_v2(
+            replace(
+                label,
+                event=replace(
+                    label.event,
+                    amount_span=SourceSpan(1, 1 + len("INR 42.50"), "INR 42.50"),
+                ),
+            ),
             source,
         )
 

@@ -66,6 +66,7 @@ class ExtractorRuntimeConfig:
     validation_profile_sha256: str
     grammar_sha256: str | None = None
     grammar_enabled: bool = False
+    strict_span_coordinates: bool = False
     wire_transport: WireTransport = WireTransport.DIRECT_JSON
     prompt_version: str = EXTRACTOR_PROMPT
     validation_profile: str = EXTRACTOR_VALIDATION_PROFILE
@@ -95,6 +96,8 @@ class ExtractorRuntimeConfig:
             raise ValueError("extractor wire transport is unsupported")
         if not isinstance(self.grammar_enabled, bool):
             raise ValueError("grammar setting must be a boolean")
+        if not isinstance(self.strict_span_coordinates, bool):
+            raise ValueError("strict span coordinates setting must be a boolean")
         if self.grammar_sha256 is not None and not _is_sha256(self.grammar_sha256):
             raise ValueError("extractor grammar hash is invalid")
         if self.wire_transport == WireTransport.DIRECT_JSON and self.grammar_sha256 is None:
@@ -130,6 +133,7 @@ class ExtractorRuntimeConfig:
             "prompt_sha256": self.prompt_sha256,
             "grammar_sha256": self.grammar_sha256,
             "grammar_enabled": self.grammar_enabled,
+            "strict_span_coordinates": self.strict_span_coordinates,
             "validation_profile_sha256": self.validation_profile_sha256,
             "wire_transport": self.wire_transport.value,
             "prompt_version": self.prompt_version,

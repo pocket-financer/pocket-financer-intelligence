@@ -171,6 +171,7 @@
         "prompt_sha256",
         "grammar_sha256",
         "grammar_enabled",
+        "strict_span_coordinates",
         "validation_profile_sha256",
         "prompt_version",
         "validation_profile",
@@ -242,6 +243,9 @@
           ]
         },
         "grammar_enabled": {
+          "type": "boolean"
+        },
+        "strict_span_coordinates": {
           "type": "boolean"
         },
         "validation_profile_sha256": {

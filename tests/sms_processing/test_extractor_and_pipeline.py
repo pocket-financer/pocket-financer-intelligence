@@ -111,7 +111,13 @@ def _posted(source: str = BASE_SOURCE, *, amount: str = "INR 1,250.00", account:
     return json.dumps(_posted_dict(source, amount_text=amount, account_text=account))
 
 
-def _coordinator(model, *, catalog=(), apply_prefilter: bool = True) -> ExtractionCoordinator:
+def _coordinator(
+    model,
+    *,
+    catalog=(),
+    apply_prefilter: bool = True,
+    strict_span_coordinates: bool = False,
+) -> ExtractionCoordinator:
     return ExtractionCoordinator(
         _analyzer(),
         model,
@@ -119,6 +125,7 @@ def _coordinator(model, *, catalog=(), apply_prefilter: bool = True) -> Extracti
         enabled_profile_ids=("core-en", "india"),
         account_catalog=tuple(catalog),
         apply_prefilter=apply_prefilter,
+        strict_span_coordinates=strict_span_coordinates,
     )
 
 
@@ -205,13 +212,15 @@ def test_posted_mandatory_fields_are_required(missing: str, reason: str) -> None
 def test_evidence_span_mismatch_and_out_of_bounds_fail_closed() -> None:
     mismatch = json.loads(_posted(BASE_SOURCE))
     mismatch["amount"]["evidence"]["text"] = "INR 9,999"
-    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
-        parse_and_normalize_extraction(
-            json.dumps(mismatch),
-            BASE_SOURCE,
-            primary_currency="INR",
-            enabled_profile_ids=("core-en", "india"),
-        )
+    for strict in (False, True):
+        with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+            parse_and_normalize_extraction(
+                json.dumps(mismatch),
+                BASE_SOURCE,
+                primary_currency="INR",
+                enabled_profile_ids=("core-en", "india"),
+                strict_span_coordinates=strict,
+            )
     outcome = _process(_coordinator(lambda _request, _token: json.dumps(mismatch)), BASE_SOURCE)
     assert outcome.status == "review"
     assert outcome.reason_codes == ("extractor_evidence_mismatch",)
@@ -224,7 +233,277 @@ def test_evidence_span_mismatch_and_out_of_bounds_fail_closed() -> None:
             BASE_SOURCE,
             primary_currency="INR",
             enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
         )
+    strict_outcome = _process(
+        _coordinator(
+            lambda _request, _token: json.dumps(out_of_bounds),
+            strict_span_coordinates=True,
+        ),
+        BASE_SOURCE,
+    )
+    assert strict_outcome.status == "review"
+    assert strict_outcome.reason_codes == ("extractor_evidence_out_of_bounds",)
+
+
+def test_relaxed_span_coordinates_resolves_off_by_one_out_of_bounds_negative_and_emoji() -> None:
+    # Off-by-one coordinates recover exact offsets when verbatim text exists uniquely.
+    shifted = _posted_dict(BASE_SOURCE)
+    shifted["amount"]["evidence"] = {"start_scalar": 1, "end_scalar": 13, "text": "INR 1,250.00"}
+    shifted["direction"]["evidence"] = {"start_scalar": 16, "end_scalar": 23, "text": "debited"}
+    shifted["account"]["evidence"] = {"start_scalar": 39, "end_scalar": 45, "text": "XX1234"}
+    result = parse_and_normalize_extraction(
+        json.dumps(shifted),
+        BASE_SOURCE,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert result.transaction is not None
+    assert result.transaction.amount_span == SourceSpan(0, 12, "INR 1,250.00")
+    assert result.transaction.direction_span == SourceSpan(17, 24, "debited")
+    assert result.transaction.account_span == SourceSpan(38, 44, "XX1234")
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+        parse_and_normalize_extraction(
+            json.dumps(shifted),
+            BASE_SOURCE,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Out-of-bounds and negative integer coordinate hints recover verbatim evidence in relaxed mode.
+    oob_and_neg = _posted_dict(BASE_SOURCE)
+    oob_and_neg["amount"]["evidence"] = {"start_scalar": 999, "end_scalar": 1011, "text": "INR 1,250.00"}
+    oob_and_neg["direction"]["evidence"] = {"start_scalar": 24, "end_scalar": 17, "text": "debited"}
+    oob_and_neg["account"]["evidence"] = {"start_scalar": -5, "end_scalar": -1, "text": "XX1234"}
+    relaxed_oob = parse_and_normalize_extraction(
+        json.dumps(oob_and_neg),
+        BASE_SOURCE,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert relaxed_oob.transaction is not None
+    assert relaxed_oob.transaction.amount_span == SourceSpan(0, 12, "INR 1,250.00")
+    assert relaxed_oob.transaction.direction_span == SourceSpan(17, 24, "debited")
+    assert relaxed_oob.transaction.account_span == SourceSpan(38, 44, "XX1234")
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_out_of_bounds"):
+        parse_and_normalize_extraction(
+            json.dumps(oob_and_neg),
+            BASE_SOURCE,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Non-BMP emoji scalar offsets recover true zero-based Unicode scalar spans.
+    emoji_source = "Alert 💳🎉: INR 1,250.00 was debited from account XX1234 at Café ☕."
+    emoji_payload = _posted_dict(
+        emoji_source,
+        counterparty={
+            "value": "Café",
+            "evidence": {"start_scalar": 65, "end_scalar": 69, "text": "Café"},
+        },
+    )
+    # Simulate UTF-16-shifted indices where non-BMP emoji bumped offsets by +2.
+    emoji_payload["amount"]["evidence"]["start_scalar"] += 2
+    emoji_payload["amount"]["evidence"]["end_scalar"] += 2
+    emoji_payload["account"]["evidence"]["start_scalar"] += 2
+    emoji_payload["account"]["evidence"]["end_scalar"] += 2
+    emoji_res = parse_and_normalize_extraction(
+        json.dumps(emoji_payload, ensure_ascii=False),
+        emoji_source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert emoji_res.transaction is not None
+    for span in (
+        emoji_res.transaction.amount_span,
+        emoji_res.transaction.direction_span,
+        emoji_res.transaction.account_span,
+        emoji_res.transaction.counterparty_span,
+    ):
+        assert span is not None
+        assert emoji_source[span.start_scalar : span.end_scalar] == span.text
+        assert SourceSpan.from_source(emoji_source, span.start_scalar, span.end_scalar) == span
+
+
+def test_relaxed_span_coordinates_multi_occurrence_nearest_tie_break_and_overlap() -> None:
+    multi_source = "Ref XX1234: INR 50.00 debited from account XX1234; note XX1234."
+    assert [
+        idx
+        for idx in range(len(multi_source))
+        if multi_source.startswith("XX1234", idx)
+    ] == [4, 43, 56]
+
+    # Fast path honors exact coordinates even when multiple occurrences exist.
+    assert SourceSpan.from_payload(
+        {"start_scalar": 56, "end_scalar": 62, "text": "XX1234"}, multi_source
+    ) == SourceSpan(56, 62, "XX1234")
+
+    # Non-negative start_scalar picks nearest occurrence.
+    assert SourceSpan.from_payload(
+        {"start_scalar": 40, "end_scalar": 41, "text": "XX1234"}, multi_source
+    ) == SourceSpan(43, 49, "XX1234")
+    assert SourceSpan.from_payload(
+        {"start_scalar": 99, "end_scalar": 105, "text": "XX1234"}, multi_source
+    ) == SourceSpan(56, 62, "XX1234")
+
+    # Negative start_scalar picks first occurrence.
+    assert SourceSpan.from_payload(
+        {"start_scalar": -1, "end_scalar": -1, "text": "XX1234"}, multi_source
+    ) == SourceSpan(4, 10, "XX1234")
+
+    # Equal distance ties break to smaller start offset.
+    tie_source = "XX1234....XX1234"
+    assert SourceSpan.from_payload(
+        {"start_scalar": 5, "end_scalar": 11, "text": "XX1234"}, tie_source
+    ) == SourceSpan(0, 6, "XX1234")
+
+    # Overlapping matches are all discovered (advance by found + 1).
+    overlap_source = "1111"
+    assert SourceSpan.from_payload(
+        {"start_scalar": 1, "end_scalar": 2, "text": "111"}, overlap_source
+    ) == SourceSpan(1, 4, "111")
+
+
+def test_relaxed_span_coordinates_rejects_hallucinations_empty_bad_types_and_surrogates() -> None:
+    # Hallucinated or case-mismatched text still raises extractor_evidence_mismatch.
+    for bad_text in ("INR 9,999.00", "inr 1,250.00", "", 123, "\ud800"):
+        with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+            SourceSpan.from_payload(
+                {"start_scalar": 0, "end_scalar": 12, "text": bad_text}, BASE_SOURCE
+            )
+
+    # Empty text inside full extraction payload fails closed.
+    empty_payload = _posted_dict(BASE_SOURCE)
+    empty_payload["amount"]["evidence"] = {"start_scalar": 0, "end_scalar": 0, "text": ""}
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+        parse_and_normalize_extraction(
+            json.dumps(empty_payload),
+            BASE_SOURCE,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+
+    # Non-integer or boolean offsets fail with extractor_evidence_out_of_bounds.
+    for bad_start, bad_end in ((True, 12), (0, False), (0.0, 12), ("0", 12), (0, None)):
+        with pytest.raises(ExtractionValidationError, match="extractor_evidence_out_of_bounds"):
+            SourceSpan.from_payload(
+                {"start_scalar": bad_start, "end_scalar": bad_end, "text": "INR 1,250.00"},
+                BASE_SOURCE,
+            )
+
+    # Surrogate code points in source fail with extractor_evidence_out_of_bounds.
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_out_of_bounds"):
+        SourceSpan.from_payload(
+            {"start_scalar": 0, "end_scalar": 3, "text": "INR"},
+            "INR 10 \ud800",
+        )
+
+    # Wrong evidence keys fail with extractor_evidence_invalid.
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_invalid"):
+        SourceSpan.from_payload({"start_scalar": 0, "end_scalar": 3}, BASE_SOURCE)
+
+
+def test_relaxed_collect_grounded_extractor_fields_and_coordinator_strict_vs_relaxed() -> None:
+    source = "INR 1,250.00 was debited from account XX1234 at SYNTH CAFE."
+    partial_wrong_coords = {
+        "decision": "posted",
+        "amount": {
+            "value": "1250.00",
+            "currency": "INR",
+            "evidence": {"start_scalar": 200, "end_scalar": 212, "text": "INR 1,250.00"},
+        },
+        "direction": {
+            "value": "debit",
+            "evidence": {"start_scalar": -1, "end_scalar": -1, "text": "account"},
+        },
+        "account": {
+            "reference": "XX9999",
+            "evidence": {"start_scalar": 1, "end_scalar": 7, "text": "XX1234"},
+        },
+        "counterparty": {
+            "value": "SYNTH CAFE",
+            "evidence": {"start_scalar": 100, "end_scalar": 110, "text": "SYNTH CAFE"},
+        },
+    }
+    relaxed_fields = collect_grounded_extractor_fields(
+        json.dumps(partial_wrong_coords),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    by_field = {item.field: item for item in relaxed_fields}
+    assert set(by_field) == {"amount", "direction", "account", "counterparty"}
+    assert by_field["amount"].validation_state == "valid"
+    assert by_field["amount"].source_span == SourceSpan(0, 12, "INR 1,250.00")
+    assert by_field["direction"].validation_state == "grounded_only"
+    assert by_field["direction"].source_span == SourceSpan(30, 37, "account")
+    assert by_field["account"].validation_state == "grounded_only"
+    assert by_field["account"].source_span == SourceSpan(38, 44, "XX1234")
+    assert by_field["counterparty"].validation_state == "valid"
+    assert by_field["counterparty"].source_span == SourceSpan(48, 58, "SYNTH CAFE")
+
+    assert (
+        collect_grounded_extractor_fields(
+            json.dumps(partial_wrong_coords),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+        == ()
+    )
+
+    # Coordinator: relaxed mode succeeds with snapped spans; strict mode routes to review.
+    wrong_coord_posted = _posted_dict(source)
+    wrong_coord_posted["amount"]["evidence"]["start_scalar"] = 500
+    wrong_coord_posted["amount"]["evidence"]["end_scalar"] = 512
+    wrong_coord_posted["direction"]["evidence"]["start_scalar"] = -2
+    wrong_coord_posted["direction"]["evidence"]["end_scalar"] = -1
+    wrong_coord_posted["account"]["evidence"]["start_scalar"] = 0
+    wrong_coord_posted["account"]["evidence"]["end_scalar"] = 6
+    catalog = (AccountCatalogEntry("acct-1", "bank_account", ("XX1234",)),)
+
+    relaxed_outcome = _process(
+        _coordinator(lambda *_args: json.dumps(wrong_coord_posted), catalog=catalog),
+        source,
+    )
+    assert relaxed_outcome.status == "eligible"
+    assert relaxed_outcome.result is not None and relaxed_outcome.result.transaction is not None
+    assert relaxed_outcome.result.transaction.amount_span == SourceSpan(0, 12, "INR 1,250.00")
+    assert relaxed_outcome.result.transaction.direction_span == SourceSpan(17, 24, "debited")
+    assert relaxed_outcome.result.transaction.account_span == SourceSpan(38, 44, "XX1234")
+
+    strict_outcome = _process(
+        _coordinator(
+            lambda *_args: json.dumps(wrong_coord_posted),
+            catalog=catalog,
+            strict_span_coordinates=True,
+        ),
+        source,
+    )
+    assert strict_outcome.status == "review"
+    assert strict_outcome.reason_codes == ("extractor_evidence_out_of_bounds",)
+    assert strict_outcome.review_case is not None
+    assert [
+        item for item in strict_outcome.review_case.field_evidence if item.origin == "slm"
+    ] == []
+
+    # Relaxed coordinator preserves salvaged SLM spans on review when semantic validation fails.
+    relaxed_review = _process(
+        _coordinator(lambda *_args: json.dumps(partial_wrong_coords), catalog=catalog),
+        source,
+    )
+    assert relaxed_review.status == "review"
+    assert relaxed_review.review_case is not None
+    salvaged = {
+        item.field: item
+        for item in relaxed_review.review_case.field_evidence
+        if item.origin == "slm"
+    }
+    assert salvaged["amount"].source_span == SourceSpan(0, 12, "INR 1,250.00")
+    assert salvaged["counterparty"].source_span == SourceSpan(48, 58, "SYNTH CAFE")
 
 
 @pytest.mark.parametrize(
@@ -827,3 +1106,188 @@ def test_coordinator_account_and_duplicate_blocks_eligibility() -> None:
     assert persisted.duplicate_assessment is not None
     assert persisted.duplicate_assessment.status == DuplicateStatus.ALREADY_PERSISTED
     assert "duplicate_already_persisted" in persisted.reason_codes
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize(
+    "bad_account",
+    [
+        None,
+        123,
+        [],
+        {"evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"}},
+        {
+            "reference": "XX1234",
+            "extra": 1,
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+        {
+            "reference": "",
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+        {
+            "reference": 1234,
+            "evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"},
+        },
+    ],
+)
+def test_account_structural_errors_emit_registered_reference_invalid_code(
+    bad_account: object, strict: bool
+) -> None:
+    payload = _posted_dict(BASE_SOURCE)
+    payload["account"] = bad_account
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            BASE_SOURCE,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=strict,
+        )
+    assert exc_info.value.reason_code == "extractor_account_reference_invalid"
+
+
+@pytest.mark.parametrize("field", ["amount", "direction", "account", "counterparty"])
+@pytest.mark.parametrize("bad_evidence", [None, 123, "INR 1,250.00", True, []])
+def test_non_object_evidence_raises_extractor_evidence_invalid(
+    field: str, bad_evidence: object
+) -> None:
+    payload = _posted_dict(
+        "INR 1,250.00 was debited from account XX1234 at SHOP.",
+        counterparty={
+            "value": "SHOP",
+            "evidence": _span("INR 1,250.00 was debited from account XX1234 at SHOP.", "SHOP"),
+        },
+    )
+    source = "INR 1,250.00 was debited from account XX1234 at SHOP."
+    field_obj = dict(payload[field])  # type: ignore[arg-type]
+    field_obj["evidence"] = bad_evidence
+    payload[field] = field_obj
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_info.value.reason_code == "extractor_evidence_invalid"
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_full_source_surrogate_is_rejected_in_both_modes(strict: bool) -> None:
+    tainted_source = "INR 75.00 debited XX1234\ud800"
+    payload = _posted_dict(
+        tainted_source,
+        amount_text="INR 75.00",
+        amount_value="75.00",
+        direction_text="debited",
+        account_text="XX1234",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_info:
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            tainted_source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=strict,
+        )
+    assert exc_info.value.reason_code == "extractor_evidence_out_of_bounds"
+
+    with pytest.raises(ExtractionValidationError) as direct_exc:
+        SourceSpan.from_source("INR 10 \ud800", 0, 3)
+    assert direct_exc.value.reason_code == "extractor_evidence_out_of_bounds"
+
+
+def test_large_integer_coordinates_and_strict_oob_precedence() -> None:
+    multi_source = "INR 100.00 debited from XX1234; fee INR 100.00 on XX1234"
+    for large_start, expected_start in [
+        (2_147_483_648, 36),
+        (10**25, 36),
+        (-(10**25), 0),
+    ]:
+        span = SourceSpan.from_payload(
+            {"start_scalar": large_start, "end_scalar": large_start + 10, "text": "INR 100.00"},
+            multi_source,
+            strict_coordinates=False,
+        )
+        assert span == SourceSpan(expected_start, expected_start + 10, "INR 100.00")
+
+        with pytest.raises(ExtractionValidationError) as exc_info:
+            SourceSpan.from_payload(
+                {
+                    "start_scalar": large_start,
+                    "end_scalar": large_start + 10,
+                    "text": "INR 100.00",
+                },
+                multi_source,
+                strict_coordinates=True,
+            )
+        assert exc_info.value.reason_code == "extractor_evidence_out_of_bounds"
+
+    with pytest.raises(ExtractionValidationError) as oob_exc:
+        SourceSpan.from_payload(
+            {"start_scalar": 0, "end_scalar": 999, "text": None},
+            BASE_SOURCE,
+            strict_coordinates=True,
+        )
+    assert oob_exc.value.reason_code == "extractor_evidence_out_of_bounds"
+
+
+def test_collect_grounded_fields_retains_amount_on_invalid_currency_and_salvages_around_arrays() -> None:
+    source = "INR 75.00 debited XX1234 at SHOP"
+    for bad_currency in ("", None, 123):
+        payload = _posted_dict(
+            source,
+            amount_text="INR 75.00",
+            amount_value="75.00",
+            currency=bad_currency,  # type: ignore[arg-type]
+        )
+        payload["direction"] = []
+        fields = collect_grounded_extractor_fields(
+            json.dumps(payload),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+        by_field = {item.field: item for item in fields}
+        assert list(by_field) == ["amount", "account"]
+        assert by_field["amount"].validation_state == "grounded_only"
+        assert by_field["amount"].originating_stage == "extractor_validation"
+        assert by_field["amount"].normalized_value is None
+        assert by_field["amount"].source_span == SourceSpan(0, 9, "INR 75.00")
+        assert by_field["account"].validation_state == "valid"
+
+
+def test_semantic_validation_precedence_checks_money_before_direction() -> None:
+    source = "INR 75.00 account XX1234"
+    invalid_amt_and_bad_dir = _posted_dict(
+        source,
+        amount_text="INR 75.00",
+        amount_value="bad",
+        direction_text="account",
+        direction_value="transfer",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_invalid:
+        parse_and_normalize_extraction(
+            json.dumps(invalid_amt_and_bad_dir),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_invalid.value.reason_code == "extractor_amount_invalid"
+
+    disagree_amt_and_bad_dir = _posted_dict(
+        source,
+        amount_text="INR 75.00",
+        amount_value="99.00",
+        direction_text="account",
+        direction_value="transfer",
+    )
+    with pytest.raises(ExtractionValidationError) as exc_disagree:
+        parse_and_normalize_extraction(
+            json.dumps(disagree_amt_and_bad_dir),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+    assert exc_disagree.value.reason_code == "extractor_amount_value_disagreement"

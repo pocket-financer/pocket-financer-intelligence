@@ -378,6 +378,7 @@ class ExtractionCoordinator:
         account_catalog: tuple[AccountCatalogEntry, ...] = (),
         apply_prefilter: bool = True,
         duplicate_window_ms: int = DUPLICATE_WINDOW_MS,
+        strict_span_coordinates: bool = False,
     ) -> None:
         if analyzer.analysis_contract != ANALYSIS_CONTRACT_V2:
             raise ValueError("extractor coordinator requires sms-analysis/2")
@@ -388,6 +389,7 @@ class ExtractionCoordinator:
         self.account_catalog = account_catalog
         self.apply_prefilter = apply_prefilter
         self.duplicate_window_ms = duplicate_window_ms
+        self.strict_span_coordinates = strict_span_coordinates
 
     def process(
         self,
@@ -520,6 +522,7 @@ class ExtractionCoordinator:
                 source,
                 primary_currency=self.primary_currency,
                 enabled_profile_ids=self.enabled_profile_ids,
+                strict_span_coordinates=self.strict_span_coordinates,
             )
         except ExtractionValidationError as exc:
             return self._review_failure(
@@ -537,6 +540,7 @@ class ExtractionCoordinator:
                     source,
                     primary_currency=self.primary_currency,
                     enabled_profile_ids=self.enabled_profile_ids,
+                    strict_span_coordinates=self.strict_span_coordinates,
                 ),
             )
         if result.decision == "none":
