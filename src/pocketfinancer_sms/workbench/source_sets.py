@@ -170,11 +170,7 @@ class SourceSetCatalog:
             raise PrivateArtifactError("private source set is missing from the current corpus")
         if PROTECTED_POOLS.intersection(pool_counts):
             raise PrivateArtifactError("private source set includes protected review rows")
-        name = (
-            "Cross-platform diversity v5"
-            if set_id == "cross-platform-diversity-v5"
-            else set_id.replace("-", " ").capitalize()
-        )
+        name = set_id.replace("-", " ").capitalize()
         return SourceSet(set_id, name, source_ids)
 
     @staticmethod

@@ -219,6 +219,87 @@ def test_native_import_keeps_provenance_64bit_money_and_candidate_misses_separat
     )["total"] == 1
 
 
+def test_native_import_accepts_unified_extractor_and_user_feedback_v3(
+    tmp_path: Path,
+) -> None:
+    from pocketfinancer_sms.extractor import SourceSpan
+
+    store, source_id = _store(tmp_path, "annotation_training")
+    source_ref = hashlib.sha256(source_id.encode()).hexdigest()
+    operation_id = str(uuid.uuid4())
+    source_text = "INR 25 was debited from account **1234 at SYNTH SHOP."
+    valid_span = SourceSpan.from_source(source_text, 0, 6).to_dict()
+    record = {
+        "operation_id": operation_id,
+        "source_ref_hash": source_ref,
+        "operation": {"state": "retain_review"},
+        "configuration": {"contract": "pocketfinancer.processing-config/1"},
+        "deterministic_analysis": {"candidates": [], "cues": []},
+        "extractor_output": {"decision": "abstain"},
+        "processing_result": {"contract": "pocketfinancer.processing-result/3", "status": "review"},
+        "persistence_decision": {"result": "review_required"},
+        "processing_trace": [],
+        "native_feedback": [
+            {
+                "contract": "pocketfinancer.user-feedback/3",
+                "field_revisions": [
+                    {
+                        "field": "amount",
+                        "value": "25.00",
+                        "provenance": "source_span_selection",
+                        "span": valid_span,
+                        "existing_account_id": None,
+                    },
+                    {
+                        "field": "direction",
+                        "value": "debit",
+                        "provenance": "user_direction_control",
+                        "span": None,
+                        "existing_account_id": None,
+                    },
+                ],
+            }
+        ],
+    }
+    plaintext = json.dumps(
+        {"contract": "pocketfinancer.native-trace-payload/1", "records": [record]},
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    ciphertext = b"synthetic-v3-ciphertext"
+    envelope = {
+        "contract": "pocketfinancer.native-trace-bundle/1",
+        "transfer_id": str(uuid.uuid4()),
+        "created_at_epoch_ms": 1_700_000_000_000,
+        "source_platform": "android",
+        "release_id": "pocketfinancer.sms-pipeline/1",
+        "release_manifest_sha256": RELEASE_HASH,
+        "explicit_consent": True,
+        "purpose": "local_workbench_inspection",
+        "encryption": {
+            "algorithm": "AES-256-GCM",
+            "key_protection": "os_protected",
+            "nonce_base64": base64.b64encode(b"123456789012").decode(),
+        },
+        "source_ref_hashes": [source_ref],
+        "record_count": 1,
+        "payload_ciphertext_base64": base64.b64encode(ciphertext).decode(),
+        "payload_ciphertext_sha256": hashlib.sha256(ciphertext).hexdigest(),
+    }
+    bundle = tmp_path / "v3-bundle.json"
+    bundle.write_text(json.dumps(envelope), encoding="utf-8")
+
+    importer = NativeTraceImporter(store, expected_release_hash=RELEASE_HASH)
+    receipt = importer.import_bundle(bundle, decryptor=SyntheticDecryptor(plaintext), imported_at_epoch_ms=1)
+    assert receipt["record_count"] == 1
+    service = WorkbenchService(store, native_trace_importer=importer)
+    row = service.view_row(source_id, "synthetic-reviewer")
+    assert len(row["native_suggestions"]) == 1
+    assert row["native_suggestions"][0]["field"] == "amount"
+    assert row["native_suggestions"][0]["classification"] == "source_span_selection"
+    assert row["native_suggestions"][0]["evidence"] == valid_span
+
+
 def test_native_import_rejects_blind_pool_and_policy_violations(tmp_path: Path) -> None:
     protected_store, protected_id = _store(tmp_path / "prot", "protected_test")
     bundle, decryptor = _bundle(tmp_path / "prot", protected_id)

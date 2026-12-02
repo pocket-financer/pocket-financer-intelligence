@@ -100,6 +100,10 @@ def parse_money(
     if not value.is_finite() or value <= 0:
         raise ValueError("amount must be finite and greater than zero")
     scale = ISO_MINOR_UNITS[currency]
+    if "." in normalized:
+        _, fraction = normalized.split(".", 1)
+        if len(fraction) > scale:
+            raise ValueError("amount has more precision than its currency permits")
     try:
         # Money is bounded before quantization, so an oversized untrusted number
         # cannot overflow Decimal's precision and escape the validation boundary.

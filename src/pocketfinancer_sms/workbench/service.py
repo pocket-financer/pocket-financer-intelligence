@@ -730,9 +730,41 @@ def _native_evidence_suggestions(
         if not isinstance(record, dict) or not isinstance(record.get("native_feedback"), list):
             continue
         for feedback in record["native_feedback"]:
+            if not isinstance(feedback, dict):
+                continue
+            contract = feedback.get("contract")
+            if contract == "pocketfinancer.user-feedback/3" and isinstance(
+                feedback.get("field_revisions"), list
+            ):
+                for revision in feedback["field_revisions"]:
+                    if not isinstance(revision, dict):
+                        continue
+                    field = revision.get("field")
+                    span = revision.get("span")
+                    if field not in {"amount", "direction", "account", "counterparty"} or not isinstance(
+                        span, dict
+                    ):
+                        continue
+                    try:
+                        expected_span = SourceSpan.from_source(
+                            source, span.get("start_scalar"), span.get("end_scalar")  # type: ignore[arg-type]
+                        )
+                    except (TypeError, ValueError):
+                        continue
+                    if span != expected_span.to_dict() or not expected_span.text:
+                        continue
+                    suggestions.append({
+                        "provenance_class": "native_feedback_correction",
+                        "source_platform": trace["source_platform"],
+                        "field": field,
+                        "classification": revision.get("provenance"),
+                        "evidence": expected_span.to_dict(),
+                    })
+                    if len(suggestions) >= 200:
+                        return suggestions
+                continue
             if (
-                not isinstance(feedback, dict)
-                or feedback.get("contract") != "pocketfinancer.user-feedback/2"
+                contract != "pocketfinancer.user-feedback/2"
                 or not isinstance(feedback.get("field_corrections"), list)
             ):
                 continue

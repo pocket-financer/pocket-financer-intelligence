@@ -283,6 +283,44 @@ def test_executable_payloads_match_published_json_schemas() -> None:
     assert strict_dict["extractor"]["strict_span_coordinates"] is True
     jsonschema.validate(strict_dict, config_schema)
 
+    apple_config = ProcessingConfigSnapshot(
+        operation_id=OPERATION_ID,
+        parent_operation_id=None,
+        source_ref_hash="1" * 64,
+        trigger=ProcessingTrigger.APP_INTENT,
+        created_at_epoch_ms=RECEIVED_AT + 100,
+        admission_epoch_ms=RECEIVED_AT,
+        release_id=PIPELINE_CONTRACT,
+        release_manifest_sha256="2" * 64,
+        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        unicode_behavior_version="unicode-scalar-nfkc-casefold",
+        currency_asset_sha256="3" * 64,
+        profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+        received_at_epoch_ms=RECEIVED_AT,
+        received_timestamp_provenance=TimestampProvenance.PLATFORM_RECEIVED,
+        timezone_id="Asia/Kolkata",
+        extractor=ExtractorRuntimeConfig(
+            eligible=True,
+            ineligibility_reason=None,
+            model_identifier="SystemLanguageModel.general",
+            model_file_sha256=None,
+            model_identity_kind="system_managed_runtime",
+            runtime_version="synthetic-ios",
+            os_version="synthetic-os",
+            device_cohort="synthetic-device",
+            prompt_sha256="6" * 64,
+            grammar_sha256=None,
+            grammar_enabled=False,
+            wire_transport=WireTransport.APPLE_FM_GUIDED_FLAT,
+            prompt_version="pocketfinancer.apple-fm-extractor-prompt/1",
+            validation_profile_sha256="8" * 64,
+        ),
+        rollout_mode=RolloutMode.AUTOMATIC,
+    )
+    jsonschema.validate(apple_config.to_dict(), config_schema)
+
     missing_strict = json.loads(json.dumps(strict_dict))
     del missing_strict["extractor"]["strict_span_coordinates"]
     with pytest.raises(jsonschema.ValidationError):
@@ -463,11 +501,16 @@ def test_executable_payloads_match_published_json_schemas() -> None:
 
 def test_apple_flat_schema_matches_python_projection_fields() -> None:
     flat_schema = _schema("apple-fm-flat.schema.json")
+    assert flat_schema["description"] == "Flat guided extraction matching apple-fm-flat.schema.json."
     assert tuple(flat_schema["required"]) == APPLE_FLAT_FIELDS
     assert tuple(flat_schema["properties"]) == APPLE_FLAT_FIELDS
+    assert tuple(flat_schema["x-order"]) == APPLE_FLAT_FIELDS
+    for field_name in APPLE_FLAT_FIELDS:
+        desc = flat_schema["properties"][field_name].get("description")
+        assert isinstance(desc, str) and desc, field_name
     projected = project_apple_fm_flat_output(
         {
-            key: ("none" if key == "decision" else ("" if not key.endswith(("_start", "_end")) else 0))
+            key: ("none" if key == "decision" else ("" if not key.endswith(("Start", "End")) else 0))
             for key in APPLE_FLAT_FIELDS
         }
     )

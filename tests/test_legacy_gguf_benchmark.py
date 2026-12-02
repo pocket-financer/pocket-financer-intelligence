@@ -4,7 +4,17 @@ from __future__ import annotations
 
 import json
 
+from pathlib import Path
+
 from DATA import utils
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_legacy_evaluate_sh_uses_legacy_grammar_by_default() -> None:
+    evaluate_sh = (ROOT / "scripts" / "evaluate.sh").read_text(encoding="utf-8")
+    assert 'GRAMMAR="${GRAMMAR:-DATA/sms_extraction.gbnf}"' in evaluate_sh
 
 
 def test_prompt_builder_places_synthetic_query_after_few_shot_block() -> None:

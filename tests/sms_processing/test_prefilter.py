@@ -81,6 +81,69 @@ def test_prefilter_matches_all_golden_vectors() -> None:
             "exclude",
             "otp_verification",
         ),
+        # Completed debit rescues gaming-merchant transactions, while bonus spam stays excluded.
+        (
+            "INR 100.00 debited from HDFC Bank A/c XX1234 to DREAM11 on 10-Nov-26.",
+            "pass",
+            "eligible",
+        ),
+        # Paid/charged/purchased and non-word ₹/Rs. spaces rescue completed txns.
+        (
+            "Rs. 500.00 paid on Card XX1234 at SYNTH STORE. Never share your OTP for security.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "Sent ₹ 500 to Merchant. Your OTP is 123456.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "CHF 45.00 charged on Card XX1234 at SYNTH ZURICH.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "Rs500 at SYNTH STORE.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "INR500 at SYNTH STORE.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "CHF45.00 at ZURICH.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "Sent Rs500 to Merchant. Your OTP is 123456.",
+            "pass",
+            "eligible",
+        ),
+        (
+            "Payment of Rs500 successful. Your OTP is 123456.",
+            "pass",
+            "eligible",
+        ),
+        # Colon-delimited OTP code excludes, and subword 'rs'/'eur'/'aud' does not fake financial cue.
+        (
+            "Your verification code: 123456.",
+            "exclude",
+            "otp_verification",
+        ),
+        (
+            "Update: 1000 users and 250 orders processed today.",
+            "exclude",
+            "no_financial_cue",
+        ),
+        (
+            "Audit 2026 euro summary for 500 dollars.",
+            "exclude",
+            "no_financial_cue",
+        ),
     ],
 )
 def test_prefilter_edge_cases_and_rule_precedence(

@@ -162,7 +162,14 @@ class ReviewCase:
     def __post_init__(self) -> None:
         if not self.review_case_id or not _is_sha256(self.operation_id_hash) or not self.source:
             raise ValueError("review case identity or source is missing")
-        if self.received_at_epoch_ms < 0 or self.revision < 1:
+        if (
+            isinstance(self.received_at_epoch_ms, bool)
+            or not isinstance(self.received_at_epoch_ms, int)
+            or self.received_at_epoch_ms < 0
+            or isinstance(self.revision, bool)
+            or not isinstance(self.revision, int)
+            or self.revision < 1
+        ):
             raise ValueError("review case timestamp or revision is invalid")
         if not self.primary_reason or self.primary_reason not in self.reason_codes:
             raise ValueError("review case reasons are inconsistent")
@@ -281,6 +288,8 @@ def evaluate_persistence(
         _check(
             "receipt_timestamp",
             context.received_at_epoch_ms is not None
+            and not isinstance(context.received_at_epoch_ms, bool)
+            and isinstance(context.received_at_epoch_ms, int)
             and context.received_at_epoch_ms >= 0
             and context.received_timestamp_provenance
             in {
@@ -419,15 +428,25 @@ class ExtractionCoordinator:
             not input_valid
             or not isinstance(source, str)
             or not source
+            or isinstance(received_at_epoch_ms, bool)
             or not isinstance(received_at_epoch_ms, int)
             or received_at_epoch_ms < 0
         ):
+            safe_epoch_ms = (
+                received_at_epoch_ms
+                if (
+                    not isinstance(received_at_epoch_ms, bool)
+                    and isinstance(received_at_epoch_ms, int)
+                    and received_at_epoch_ms >= 0
+                )
+                else 0
+            )
             return self._terminal(
                 "tombstoned_excluded",
                 None,
                 ("invalid_input",),
                 False,
-                received_at_epoch_ms if isinstance(received_at_epoch_ms, int) else 0,
+                safe_epoch_ms,
                 received_timestamp_provenance,
                 body_retained=False,
             )

@@ -9,7 +9,6 @@ Supports three local runtime lanes over the same deterministic host boundary:
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import hashlib
 import importlib
 import importlib.metadata
@@ -167,6 +166,12 @@ class AppleFMProvider:
 def _locked_evaluation(func: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
     @wraps(func)
     def run(repo_root: Path, **kwargs: Any) -> dict[str, Any]:
+        try:
+            import fcntl
+        except ImportError as exc:
+            raise ExtractorEvaluationError(
+                "locked evaluation requires a POSIX host with fcntl"
+            ) from exc
         root = repo_root.resolve()
         output = require_private_output(root, _resolve_user_path(root, kwargs["output_dir"]))
         ensure_private_directory(output)
@@ -453,10 +458,7 @@ def _evaluate_apple_locked(
     prompt_path = _required_asset(root, APPLE_PROMPT_PATH, "Apple extractor instructions")
     schema_path = _required_asset(root, APPLE_SCHEMA_PATH, "Apple guided schema")
     try:
-        instructions_template = prompt_path.read_text(encoding="utf-8")
-        instructions = (
-            instructions_template + f"\nThe person's locale is {locale}. Respond in English.\n"
-        )
+        instructions = prompt_path.read_text(encoding="utf-8")
         schema = json.loads(
             schema_path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_keys
         )

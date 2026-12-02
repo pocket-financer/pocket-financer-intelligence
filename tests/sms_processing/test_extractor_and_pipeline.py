@@ -50,7 +50,7 @@ CONFIG_HASH = "a" * 64
 RECEIVED_AT = 1_700_000_000_000
 BASE_SOURCE = "INR 1,250.00 was debited from account XX1234."
 APPLE_STRING_FIELDS = frozenset(
-    key for key in APPLE_FLAT_FIELDS if not key.endswith(("_start", "_end"))
+    key for key in APPLE_FLAT_FIELDS if not key.endswith(("Start", "End"))
 )
 
 
@@ -741,19 +741,19 @@ def test_project_apple_fm_flat_output_handles_posted_non_posted_and_rejects_malf
     posted_flat = {
         **base_flat,
         "decision": "posted",
-        "amount_value": "1250.00",
-        "amount_currency": "INR",
-        "amount_start": 0,
-        "amount_end": 12,
-        "amount_text": "INR 1,250.00",
-        "direction_value": "debit",
-        "direction_start": 17,
-        "direction_end": 24,
-        "direction_text": "debited",
-        "account_reference": "XX1234",
-        "account_start": 38,
-        "account_end": 44,
-        "account_text": "XX1234",
+        "amountValue": "1250.00",
+        "amountCurrency": "INR",
+        "amountStart": 0,
+        "amountEnd": 12,
+        "amountText": "INR 1,250.00",
+        "directionValue": "debit",
+        "directionStart": 17,
+        "directionEnd": 24,
+        "directionText": "debited",
+        "accountReference": "XX1234",
+        "accountStart": 38,
+        "accountEnd": 44,
+        "accountText": "XX1234",
     }
     projected = project_apple_fm_flat_output(posted_flat)
     assert projected["counterparty"] is None
@@ -765,9 +765,9 @@ def test_project_apple_fm_flat_output_handles_posted_non_posted_and_rejects_malf
     ).decision == "posted"
 
     with pytest.raises(ValueError, match="non-posted"):
-        project_apple_fm_flat_output({**base_flat, "decision": "none", "amount_value": "5.00"})
+        project_apple_fm_flat_output({**base_flat, "decision": "none", "amountValue": "5.00"})
     with pytest.raises(ValueError, match="offset type"):
-        project_apple_fm_flat_output({**posted_flat, "amount_start": True})
+        project_apple_fm_flat_output({**posted_flat, "amountStart": True})
     with pytest.raises(ValueError, match="fields are invalid"):
         project_apple_fm_flat_output({"decision": "none"})
 
@@ -1291,3 +1291,144 @@ def test_semantic_validation_precedence_checks_money_before_direction() -> None:
             enabled_profile_ids=("core-en", "india"),
         )
     assert exc_disagree.value.reason_code == "extractor_amount_value_disagreement"
+
+
+def test_currency_marker_word_boundary_and_trailing_zero_parity() -> None:
+    # H-10: Words containing substring "rs" never trigger INR currency grounding.
+    for text, amount_text, currency, primary in (
+        ("USD 10.00 dollars was debited from account XX1234.", "USD 10.00 dollars", "USD", "INR"),
+        ("EUR 10.00 transfers was debited from account XX1234.", "EUR 10.00 transfers", "EUR", "INR"),
+        ("10.00 orders was debited from account XX1234.", "10.00 orders", "USD", "USD"),
+        ("10.00 first was debited from account XX1234.", "10.00 first", "USD", "USD"),
+    ):
+        payload = _posted_dict(
+            text, amount_text=amount_text, amount_value="10.00", currency=currency
+        )
+        parsed = parse_and_normalize_extraction(
+            json.dumps(payload),
+            text,
+            primary_currency=primary,
+            enabled_profile_ids=("core-en", "india"),
+        )
+        assert parsed.transaction is not None and parsed.transaction.currency == currency
+
+    # False INR grounding via "dollars" fails when primary_currency is USD.
+    false_inr_src = "10.00 dollars was debited from account XX1234."
+    false_inr = _posted_dict(
+        false_inr_src, amount_text="10.00 dollars", amount_value="10.00", currency="INR"
+    )
+    with pytest.raises(ExtractionValidationError, match="extractor_currency_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(false_inr),
+            false_inr_src,
+            primary_currency="USD",
+            enabled_profile_ids=("core-en", "india"),
+        )
+
+    # Genuine Rs. / Rs500 / INR / ₹ markers ground INR.
+    for rupee_src, amount_text in (
+        ("Rs.500.00 was debited from account XX1234.", "Rs.500.00"),
+        ("Rs 500.00 was debited from account XX1234.", "Rs 500.00"),
+        ("₹500.00 was debited from account XX1234.", "₹500.00"),
+    ):
+        rupee_payload = _posted_dict(
+            rupee_src, amount_text=amount_text, amount_value="500.00", currency="INR"
+        )
+        assert (
+            parse_and_normalize_extraction(
+                json.dumps(rupee_payload),
+                rupee_src,
+                primary_currency="USD",
+                enabled_profile_ids=("core-en", "india"),
+            ).transaction.currency
+            == "INR"
+        )
+
+    # PAR-08: Trailing zeros beyond currency scale are rejected identically to Android/iOS.
+    for bad_src, amt_text, val, cur in (
+        ("INR 100.500 was debited from account XX1234.", "INR 100.500", "100.500", "INR"),
+        ("JPY 100.00 was debited from account XX1234.", "JPY 100.00", "100.00", "JPY"),
+    ):
+        bad_payload = _posted_dict(bad_src, amount_text=amt_text, amount_value=val, currency=cur)
+        with pytest.raises(ExtractionValidationError, match="extractor_amount_invalid"):
+            parse_and_normalize_extraction(
+                json.dumps(bad_payload),
+                bad_src,
+                primary_currency="INR",
+                enabled_profile_ids=("core-en", "india"),
+            )
+
+
+def test_vpa_direction_whitespace_sender_family_and_epoch_guards() -> None:
+    from pathlib import Path
+    import jsonschema
+    from pocketfinancer_sms.corpus.grouping import sender_family
+    from pocketfinancer_sms.processing import processing_result_payload
+
+    # PAR-09: VPA regex parity (allows digits after @, rejects punctuation-only local part).
+    assert normalize_account_reference("9876543210@123bank") == "9876543210@123bank"
+    assert normalize_account_reference("_.@okaxis") == ""
+
+    # PAR-09: sender_family falls back to "unknown" after stripping empty/prefix-only senders.
+    assert sender_family("") == "unknown"
+    assert sender_family("   ") == "unknown"
+    assert sender_family("VM-  ") == "unknown"
+
+    # PAR-09: direction grounding collapses internal whitespace ("without  otp").
+    ws_source = "Rs.650.00 without  otp Card x6719."
+    ws_payload = _posted_dict(
+        ws_source,
+        amount_text="Rs.650.00",
+        amount_value="650.00",
+        direction_text="without  otp",
+        direction_value="debit",
+        account_text="x6719",
+    )
+    assert (
+        parse_and_normalize_extraction(
+            json.dumps(ws_payload),
+            ws_source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        ).decision
+        == "posted"
+    )
+
+    # INT-07 + PAR-09: empty raw_sender, negative epoch_ms, and bool epoch_ms fail safely.
+    coord = _coordinator(lambda _req, _tok: '{"decision":"none"}', apply_prefilter=False)
+    empty_sender_outcome = coord.process(
+        source=BASE_SOURCE,
+        raw_sender="",
+        operation_id="11111111-1111-4111-8111-111111111111",
+        operation_config_hash=CONFIG_HASH,
+        received_at_epoch_ms=RECEIVED_AT,
+        received_timestamp_provenance=TimestampProvenance.PLATFORM_RECEIVED,
+        source_event_key="evt-empty-sender",
+        idempotency_key="idem-empty-sender",
+    )
+    assert empty_sender_outcome.status == "tombstoned_none"
+
+    result_schema = json.loads(
+        (
+            Path(__file__).resolve().parents[2]
+            / "configs"
+            / "sms_processing"
+            / "schemas"
+            / "processing-result.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    for bad_epoch in (-5, True, False):
+        bad_outcome = coord.process(
+            source=BASE_SOURCE,
+            raw_sender="AD-SYNTH",
+            operation_id="11111111-1111-4111-8111-111111111111",
+            operation_config_hash=CONFIG_HASH,
+            received_at_epoch_ms=bad_epoch,  # type: ignore[arg-type]
+            received_timestamp_provenance=TimestampProvenance.PLATFORM_RECEIVED,
+            source_event_key="evt-bad-epoch",
+            idempotency_key="idem-bad-epoch",
+        )
+        assert bad_outcome.status == "tombstoned_excluded"
+        assert bad_outcome.reason_codes == ("invalid_input",)
+        assert bad_outcome.received_at_epoch_ms == 0
+        jsonschema.validate(processing_result_payload(bad_outcome), result_schema)

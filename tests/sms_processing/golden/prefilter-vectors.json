@@ -56,6 +56,16 @@
     {"id": "pass-bank-promo-with-rs", "body": "Pre-approved personal loan up to Rs. 5,00,000 on your bank A/c.", "decision": "pass", "reason": "eligible"},
     {"id": "pass-redemption-payout", "body": "Mutual fund redemption payout of Rs. 2,500.00 processed to bank A/c XX3210.", "decision": "pass", "reason": "eligible"},
     {"id": "pass-jpy-currency", "body": "JPY 1200 spent on Card XX1122 at SYNTH TOKYO.", "decision": "pass", "reason": "eligible"},
-    {"id": "pass-newline-delimited-debit", "body": "Alert:\nRs. 310.00\ndebited from A/c XX8877\non 10-Nov-26.", "decision": "pass", "reason": "eligible"}
+    {"id": "pass-newline-delimited-debit", "body": "Alert:\nRs. 310.00\ndebited from A/c XX8877\non 10-Nov-26.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-paid-with-trailing-otp-warning", "body": "Rs. 500.00 paid on Card XX1234 at SYNTH STORE. Never share your OTP for security.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-sent-rupee-symbol-space", "body": "Sent \u20b9 500 to Merchant. Your OTP is 123456.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-txn-rupee-symbol-space", "body": "Txn \u20b9 185.50 at SYNTH STORE.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-gaming-merchant-debit", "body": "INR 100.00 debited from HDFC Bank A/c XX1234 to DREAM11 on 10-Nov-26.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-chf-currency-cue", "body": "CHF 45.00 charged on Card XX1234 at SYNTH ZURICH.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-purchased-at-merchant", "body": "INR 899.00 purchased at SYNTH STORE on Card XX1234.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-sent-rs-no-space-digit", "body": "Sent Rs500 to Merchant. Your OTP is 123456.", "decision": "pass", "reason": "eligible"},
+    {"id": "pass-inr-no-space-digit", "body": "INR500 at SYNTH STORE.", "decision": "pass", "reason": "eligible"},
+    {"id": "excl-otp-colon-code", "body": "Your verification code: 123456. Valid for 5 minutes.", "decision": "exclude", "reason": "otp_verification"},
+    {"id": "excl-no-financial-cue-subword-rs", "body": "Update: 1000 users and 250 orders processed today.", "decision": "exclude", "reason": "no_financial_cue"}
   ]
 }

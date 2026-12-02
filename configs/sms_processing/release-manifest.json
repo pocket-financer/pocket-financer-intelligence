@@ -28,7 +28,7 @@
   "artifacts": [
     {
       "path": "grammars/sms-extractor.gbnf",
-      "contract": "pocketfinancer.sms-extractor-grammar/1",
+      "contract": "pocketfinancer.extractor-grammar/1",
       "sha256": "11672e2b7ce54dff57ea061572f8c0bfa37c12b066b4d0aa4f13756afce0507d"
     },
     {
@@ -68,23 +68,23 @@
     },
     {
       "path": "prompts/apple-fm-sms-extractor.txt",
-      "contract": "pocketfinancer.apple-fm-sms-extractor-prompt/1",
+      "contract": "pocketfinancer.apple-fm-extractor-prompt/1",
       "sha256": "53ff1a0601602dd099deee25597e4bf2796545de55c93c2cb566827b2a5ecbbc"
     },
     {
       "path": "prompts/sms-extractor.txt",
-      "contract": "pocketfinancer.sms-extractor-prompt/1",
+      "contract": "pocketfinancer.extractor-prompt/1",
       "sha256": "2903d1b1a31327f7980322d4825820723af6fc1964b6b95f395cc9f258ae4dbc"
     },
     {
       "path": "schemas/apple-fm-flat.schema.json",
       "contract": "pocketfinancer.apple-fm-flat/1",
-      "sha256": "7dfafc8069e477143e7577164a9698e50d1380d3d7a14766d330fbdde8b9f647"
+      "sha256": "6c3dc821f9728a56ee4e9c2768a35e8c59523316d73539747db25cdde4dab981"
     },
     {
       "path": "schemas/processing-config.schema.json",
       "contract": "pocketfinancer.processing-config/1",
-      "sha256": "80eaf5d5d76570dfb46c4bc4455c40c7181891adcdb9d386c5c62864a091de1b"
+      "sha256": "ef8b8293b1d13d2992498ab023d642d0a1e35f0da9a6e0542fa722d5a7e2da79"
     },
     {
       "path": "schemas/processing-result.schema.json",
