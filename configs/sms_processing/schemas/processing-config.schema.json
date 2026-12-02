@@ -252,7 +252,10 @@
           "$ref": "#/$defs/sha256"
         },
         "prompt_version": {
-          "const": "pocketfinancer.extractor-prompt/1"
+          "enum": [
+            "pocketfinancer.extractor-prompt/1",
+            "pocketfinancer.apple-fm-extractor-prompt/1"
+          ]
         },
         "validation_profile": {
           "const": "pocketfinancer.extractor-validation-profile/1"

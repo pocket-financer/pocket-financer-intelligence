@@ -25,7 +25,7 @@ _DECLARED_MONEY = re.compile(r"(?:0|[1-9]\d*)(?:\.\d+)?\Z")
 _MONEY_NUMBER = re.compile(
     r"(?<![\w,])(?:\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\w,])"
 )
-_ACCOUNT_VPA = re.compile(r"[A-Z0-9._-]{2,}@[A-Z][A-Z0-9.-]{1,}", re.IGNORECASE)
+_ACCOUNT_VPA = re.compile(r"[a-z0-9][a-z0-9._-]{1,}@[a-z0-9][a-z0-9.-]+")
 _ACCOUNT_MASKED = re.compile(r"(?:[xX*\u2022-]{2,}\s*)?\d{3,8}")
 
 
@@ -627,6 +627,18 @@ def _nullable_counterparty(
     )
 
 
+def _marker_present(normalized: str, marker: str) -> bool:
+    folded = marker.casefold()
+    if not any(char.isalpha() for char in folded):
+        return folded in normalized
+    # Word-boundary alphabetic markers (for example, "rs" / "rs." / "inr")
+    # so substrings inside words like "dollars" or "transfers" never match.
+    return (
+        re.search(rf"(?<![^\W\d_]){re.escape(folded)}(?![^\W\d_])", normalized)
+        is not None
+    )
+
+
 def _validate_currency_grounding(
     evidence: str, currency: str, primary_currency: str, profiles: tuple[Any, ...]
 ) -> None:
@@ -639,7 +651,7 @@ def _validate_currency_grounding(
         code
         for profile in profiles
         for code, markers in profile.explicit_markers.items()
-        if any(marker.casefold() in normalized for marker in markers)
+        if any(_marker_present(normalized, marker) for marker in markers)
     }
     if marker_currencies and marker_currencies != {currency}:
         raise ExtractionValidationError("extractor_currency_invalid")
@@ -670,26 +682,26 @@ def _normalize_money(evidence: str, declared_value: str, currency: str) -> int:
 
 APPLE_FLAT_FIELDS = (
     "decision",
-    "amount_value",
-    "amount_currency",
-    "amount_start",
-    "amount_end",
-    "amount_text",
-    "direction_value",
-    "direction_start",
-    "direction_end",
-    "direction_text",
-    "account_reference",
-    "account_start",
-    "account_end",
-    "account_text",
-    "counterparty_value",
-    "counterparty_start",
-    "counterparty_end",
-    "counterparty_text",
+    "amountValue",
+    "amountCurrency",
+    "amountStart",
+    "amountEnd",
+    "amountText",
+    "directionValue",
+    "directionStart",
+    "directionEnd",
+    "directionText",
+    "accountReference",
+    "accountStart",
+    "accountEnd",
+    "accountText",
+    "counterpartyValue",
+    "counterpartyStart",
+    "counterpartyEnd",
+    "counterpartyText",
 )
 _APPLE_FLAT_STRING_FIELDS = frozenset(
-    key for key in APPLE_FLAT_FIELDS if not key.endswith(("_start", "_end"))
+    key for key in APPLE_FLAT_FIELDS if not key.endswith(("Start", "End"))
 )
 
 
@@ -718,36 +730,36 @@ def project_apple_fm_flat_output(value: Mapping[str, Any]) -> dict[str, Any]:
 
     def evidence(prefix: str) -> dict[str, Any]:
         return {
-            "start_scalar": value[f"{prefix}_start"],
-            "end_scalar": value[f"{prefix}_end"],
-            "text": value[f"{prefix}_text"],
+            "start_scalar": value[f"{prefix}Start"],
+            "end_scalar": value[f"{prefix}End"],
+            "text": value[f"{prefix}Text"],
         }
 
     counterparty_empty = (
-        value["counterparty_value"] == ""
-        and value["counterparty_text"] == ""
-        and value["counterparty_start"] == 0
-        and value["counterparty_end"] == 0
+        value["counterpartyValue"] == ""
+        and value["counterpartyText"] == ""
+        and value["counterpartyStart"] == 0
+        and value["counterpartyEnd"] == 0
     )
     return {
         "decision": "posted",
         "amount": {
-            "value": value["amount_value"],
-            "currency": value["amount_currency"],
+            "value": value["amountValue"],
+            "currency": value["amountCurrency"],
             "evidence": evidence("amount"),
         },
-        "direction": {"value": value["direction_value"], "evidence": evidence("direction")},
-        "account": {"reference": value["account_reference"], "evidence": evidence("account")},
+        "direction": {"value": value["directionValue"], "evidence": evidence("direction")},
+        "account": {"reference": value["accountReference"], "evidence": evidence("account")},
         "counterparty": (
             None
             if counterparty_empty
-            else {"value": value["counterparty_value"], "evidence": evidence("counterparty")}
+            else {"value": value["counterpartyValue"], "evidence": evidence("counterparty")}
         ),
     }
 
 
 def _direction_is_grounded(direction: Direction, evidence: str) -> bool:
-    normalized = unicodedata.normalize("NFKC", evidence).casefold()
+    normalized = " ".join(unicodedata.normalize("NFKC", evidence).casefold().split())
     terms = {
         Direction.DEBIT: (
             "debit",

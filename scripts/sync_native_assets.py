@@ -13,7 +13,9 @@ from typing import Any
 
 MANIFEST_CONTRACT = "pocketfinancer.contract-release-manifest/1"
 RELEASE_ID = "pocketfinancer.sms-pipeline/1"
-DUPLICATE_WINDOW_MS = 300_000
+CLAIM_LEASE_MS = 120_000
+CLAIM_HEARTBEAT_MS = 15_000
+AUTOMATIC_RETRY_LIMIT = 3
 
 COMMON_SCHEMAS = (
     "schemas/sms-extractor.schema.json",
@@ -48,14 +50,21 @@ IOS_ASSETS = (
 )
 MANIFEST_ARTIFACTS = tuple(dict.fromkeys((*ANDROID_ASSETS, *IOS_ASSETS)))
 NON_JSON_CONTRACTS = {
-    "prompts/sms-extractor.txt": "pocketfinancer.sms-extractor-prompt/1",
-    "prompts/apple-fm-sms-extractor.txt": "pocketfinancer.apple-fm-sms-extractor-prompt/1",
-    "grammars/sms-extractor.gbnf": "pocketfinancer.sms-extractor-grammar/1",
+    "prompts/sms-extractor.txt": "pocketfinancer.extractor-prompt/1",
+    "prompts/apple-fm-sms-extractor.txt": "pocketfinancer.apple-fm-extractor-prompt/1",
+    "grammars/sms-extractor.gbnf": "pocketfinancer.extractor-grammar/1",
 }
 
 
 def _lf_bytes(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def _read_lf_checked(path: Path, *, check: bool, errors: list[str]) -> bytes:
+    raw = path.read_bytes()
+    if check and b"\r" in raw:
+        errors.append(f"{path}: contains CR/CRLF bytes; Unix LF is required")
+    return raw.replace(b"\r\n", b"\n")
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -74,12 +83,18 @@ def _artifact_contract(rel_path: str, data: bytes) -> str:
     return contract
 
 
-def build_release_manifest(repo_root: Path) -> dict[str, Any]:
+def build_release_manifest(
+    repo_root: Path,
+    *,
+    check: bool = False,
+    errors: list[str] | None = None,
+) -> dict[str, Any]:
     """Build the single release-manifest document from configs/sms_processing."""
     sms_root = repo_root / "configs" / "sms_processing"
+    local_errors: list[str] = [] if errors is None else errors
     artifacts = []
     for rel_path in sorted(MANIFEST_ARTIFACTS):
-        data = _lf_bytes(sms_root / rel_path)
+        data = _read_lf_checked(sms_root / rel_path, check=check, errors=local_errors)
         artifacts.append(
             {
                 "path": rel_path,
@@ -87,39 +102,48 @@ def build_release_manifest(repo_root: Path) -> dict[str, Any]:
                 "sha256": _sha256_bytes(data),
             }
         )
+    persistence_policy = json.loads(
+        (sms_root / "profiles" / "persistence-policy.json").read_text(encoding="utf-8")
+    )
+    validation_profile = json.loads(
+        (sms_root / "profiles" / "extractor-validation.json").read_text(encoding="utf-8")
+    )
+    runtime = validation_profile["runtime"]
     return {
         "contract": MANIFEST_CONTRACT,
         "release_id": RELEASE_ID,
-        "duplicate_window_ms": DUPLICATE_WINDOW_MS,
+        "duplicate_window_ms": persistence_policy["duplicate_window_ms"],
         "routing_policy": {
-            "policy_contract": "pocketfinancer.persistence-policy/1",
+            "policy_contract": persistence_policy["contract"],
             "processing_config_contract": RELEASE_ID,
-            "review_contract": "pocketfinancer.review-case/2",
-            "processing_result_contract": "pocketfinancer.processing-result/3",
-            "complete_posted": "transactions",
-            "exception": "review",
-            "duplicate": "review",
-            "valid_none": "tombstoned_none",
-            "prefilter_excluded": "tombstoned_excluded",
-            "transaction_write": "atomic_with_operation_settlement",
-            "retry": "new_operation_with_parent_operation_id",
+            "review_contract": persistence_policy["review_contract"],
+            "processing_result_contract": persistence_policy["processing_result_contract"],
+            "complete_posted": persistence_policy["complete_posted_destination"],
+            "exception": persistence_policy["exception_destination"],
+            "duplicate": persistence_policy["duplicate_destination"],
+            "valid_none": persistence_policy["valid_none_destination"],
+            "prefilter_excluded": persistence_policy["prefilter_excluded_destination"],
+            "transaction_write": persistence_policy["transaction_write"],
+            "retry": persistence_policy["retry_behavior"],
         },
         "runtime_policy": {
-            "generation_mode": "DIRECT_NON_THINKING",
-            "decoding": "greedy",
-            "answer_token_limit": 512,
-            "raw_output_utf8_byte_limit": 16384,
-            "parser_deadline_ms": 0,
-            "claim_lease_ms": 120000,
-            "claim_heartbeat_ms": 15000,
-            "automatic_retry_limit": 3,
+            "generation_mode": runtime["generation_mode"],
+            "decoding": runtime["decoding"],
+            "answer_token_limit": runtime["answer_token_limit"],
+            "raw_output_utf8_byte_limit": runtime["raw_output_utf8_byte_limit"],
+            "parser_deadline_ms": runtime["parser_deadline_ms"],
+            "claim_lease_ms": CLAIM_LEASE_MS,
+            "claim_heartbeat_ms": CLAIM_HEARTBEAT_MS,
+            "automatic_retry_limit": AUTOMATIC_RETRY_LIMIT,
         },
         "artifacts": artifacts,
     }
 
 
-def _manifest_bytes(repo_root: Path) -> bytes:
-    manifest = build_release_manifest(repo_root)
+def _manifest_bytes(
+    repo_root: Path, *, check: bool = False, errors: list[str] | None = None
+) -> bytes:
+    manifest = build_release_manifest(repo_root, check=check, errors=errors)
     return (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -147,8 +171,12 @@ def _sync_tree(
             errors.append(f"{dest_dir}: stale/extra files: {', '.join(extra)}")
         for rel_path, expected in sorted(expected_files.items()):
             target = dest_dir / rel_path
-            if target.is_file() and _lf_bytes(target) != expected:
-                errors.append(f"{target}: content differs from canonical intelligence asset")
+            if target.is_file():
+                actual = target.read_bytes()
+                if b"\r" in actual:
+                    errors.append(f"{target}: contains CR/CRLF bytes; Unix LF is required")
+                elif actual != expected:
+                    errors.append(f"{target}: content differs from canonical intelligence asset")
         return
 
     dest_dir.mkdir(parents=True, exist_ok=True)
@@ -179,8 +207,12 @@ def _sync_single_file(
     if check:
         if not target.is_file():
             errors.append(f"missing fixture file: {target}")
-        elif _lf_bytes(target) != expected:
-            errors.append(f"{target}: fixture differs from canonical prefilter-vectors.json")
+        else:
+            actual = target.read_bytes()
+            if b"\r" in actual:
+                errors.append(f"{target}: contains CR/CRLF bytes; Unix LF is required")
+            elif actual != expected:
+                errors.append(f"{target}: fixture differs from canonical prefilter-vectors.json")
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb") as handle:
@@ -200,22 +232,28 @@ def sync(
     resolved_root = Path(repo_root).resolve()
     sms_root = resolved_root / "configs" / "sms_processing"
     manifest_path = sms_root / "release-manifest.json"
-    manifest_raw = _manifest_bytes(resolved_root)
     errors: list[str] = []
+    manifest_raw = _manifest_bytes(resolved_root, check=check, errors=errors)
 
     if check:
         if not manifest_path.is_file():
             errors.append(f"missing release manifest: {manifest_path}")
-        elif _lf_bytes(manifest_path) != manifest_raw:
-            errors.append(f"{manifest_path}: out of date with configs/sms_processing artifacts")
-    elif target == "all":
+        else:
+            actual_manifest = manifest_path.read_bytes()
+            if b"\r" in actual_manifest:
+                errors.append(f"{manifest_path}: contains CR/CRLF bytes; Unix LF is required")
+            elif actual_manifest != manifest_raw:
+                errors.append(f"{manifest_path}: out of date with configs/sms_processing artifacts")
+    else:
         with manifest_path.open("wb") as handle:
             handle.write(manifest_raw)
 
     if not manifest_only:
         workspace_root = resolved_root.parent
-        prefilter_bytes = _lf_bytes(
-            resolved_root / "tests" / "sms_processing" / "golden" / "prefilter-vectors.json"
+        prefilter_bytes = _read_lf_checked(
+            resolved_root / "tests" / "sms_processing" / "golden" / "prefilter-vectors.json",
+            check=check,
+            errors=errors,
         )
         if target in {"all", "android"}:
             android_files = {"release-manifest.json": manifest_raw}

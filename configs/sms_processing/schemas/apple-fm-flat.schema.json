@@ -1,37 +1,94 @@
 {
   "title": "PocketFinancer Apple FM SMS extractor flat guided output",
+  "description": "Flat guided extraction matching apple-fm-flat.schema.json.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "decision": {"type": "string", "enum": ["none", "abstain", "posted"]},
-    "amount_value": {"type": "string"},
-    "amount_currency": {"type": "string"},
-    "amount_start": {"type": "integer"},
-    "amount_end": {"type": "integer"},
-    "amount_text": {"type": "string"},
-    "direction_value": {"type": "string", "enum": ["", "debit", "credit"]},
-    "direction_start": {"type": "integer"},
-    "direction_end": {"type": "integer"},
-    "direction_text": {"type": "string"},
-    "account_reference": {"type": "string"},
-    "account_start": {"type": "integer"},
-    "account_end": {"type": "integer"},
-    "account_text": {"type": "string"},
-    "counterparty_value": {"type": "string"},
-    "counterparty_start": {"type": "integer"},
-    "counterparty_end": {"type": "integer"},
-    "counterparty_text": {"type": "string"}
+    "decision": {
+      "type": "string",
+      "enum": ["none", "abstain", "posted"],
+      "description": "none, abstain, or posted"
+    },
+    "amountValue": {
+      "type": "string",
+      "description": "Unsigned plain decimal amount for posted, or empty string."
+    },
+    "amountCurrency": {
+      "type": "string",
+      "description": "Three-letter ISO currency code for posted, or empty string."
+    },
+    "amountStart": {
+      "type": "integer",
+      "description": "Zero-based Unicode scalar start of amount evidence, or 0."
+    },
+    "amountEnd": {
+      "type": "integer",
+      "description": "Exclusive Unicode scalar end of amount evidence, or 0."
+    },
+    "amountText": {
+      "type": "string",
+      "description": "Exact verbatim amount evidence text, or empty string."
+    },
+    "directionValue": {
+      "type": "string",
+      "enum": ["", "debit", "credit"],
+      "description": "debit or credit for posted, or empty string."
+    },
+    "directionStart": {
+      "type": "integer",
+      "description": "Zero-based Unicode scalar start of direction evidence, or 0."
+    },
+    "directionEnd": {
+      "type": "integer",
+      "description": "Exclusive Unicode scalar end of direction evidence, or 0."
+    },
+    "directionText": {
+      "type": "string",
+      "description": "Exact verbatim direction evidence text, or empty string."
+    },
+    "accountReference": {
+      "type": "string",
+      "description": "Account or VPA reference for posted, or empty string."
+    },
+    "accountStart": {
+      "type": "integer",
+      "description": "Zero-based Unicode scalar start of account evidence, or 0."
+    },
+    "accountEnd": {
+      "type": "integer",
+      "description": "Exclusive Unicode scalar end of account evidence, or 0."
+    },
+    "accountText": {
+      "type": "string",
+      "description": "Exact verbatim account evidence text, or empty string."
+    },
+    "counterpartyValue": {
+      "type": "string",
+      "description": "Counterparty name if present, or empty string."
+    },
+    "counterpartyStart": {
+      "type": "integer",
+      "description": "Zero-based Unicode scalar start of counterparty evidence, or 0."
+    },
+    "counterpartyEnd": {
+      "type": "integer",
+      "description": "Exclusive Unicode scalar end of counterparty evidence, or 0."
+    },
+    "counterpartyText": {
+      "type": "string",
+      "description": "Exact verbatim counterparty evidence text, or empty string."
+    }
   },
   "required": [
-    "decision", "amount_value", "amount_currency", "amount_start", "amount_end",
-    "amount_text", "direction_value", "direction_start", "direction_end", "direction_text",
-    "account_reference", "account_start", "account_end", "account_text",
-    "counterparty_value", "counterparty_start", "counterparty_end", "counterparty_text"
+    "decision", "amountValue", "amountCurrency", "amountStart", "amountEnd",
+    "amountText", "directionValue", "directionStart", "directionEnd", "directionText",
+    "accountReference", "accountStart", "accountEnd", "accountText",
+    "counterpartyValue", "counterpartyStart", "counterpartyEnd", "counterpartyText"
   ],
   "x-order": [
-    "decision", "amount_value", "amount_currency", "amount_start", "amount_end",
-    "amount_text", "direction_value", "direction_start", "direction_end", "direction_text",
-    "account_reference", "account_start", "account_end", "account_text",
-    "counterparty_value", "counterparty_start", "counterparty_end", "counterparty_text"
+    "decision", "amountValue", "amountCurrency", "amountStart", "amountEnd",
+    "amountText", "directionValue", "directionStart", "directionEnd", "directionText",
+    "accountReference", "accountStart", "accountEnd", "accountText",
+    "counterpartyValue", "counterpartyStart", "counterpartyEnd", "counterpartyText"
   ]
 }

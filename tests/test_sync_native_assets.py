@@ -102,13 +102,51 @@ def test_sync_detects_manifest_drift_stale_files_content_diff_and_vector_drift(
     assert sync_native_assets.sync(intel, check=True, manifest_only=True) == 0
 
 
-def test_sync_normalizes_crlf_bytes_and_rejects_unsupported_target(tmp_path: Path) -> None:
-    intel, _android, _ios = _make_workspace(tmp_path)
+def test_sync_rejects_crlf_bytes_in_check_mode_and_derives_policy_fields(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    intel, android, _ios = _make_workspace(tmp_path)
+    assert sync_native_assets.sync(intel, check=False, target="all") == 0
+
+    # CRLF in canonical Intelligence prompt fails --check.
     prompt = intel / "configs" / "sms_processing" / "prompts" / "sms-extractor.txt"
     lf_data = prompt.read_bytes().replace(b"\r\n", b"\n")
     prompt.write_bytes(lf_data.replace(b"\n", b"\r\n"))
+    assert sync_native_assets.sync(intel, check=True, manifest_only=True) == 1
+    assert "CR/CRLF" in capsys.readouterr().err
+    prompt.write_bytes(lf_data)
 
-    # Manifest hashing normalizes CRLF -> LF, so hashes remain stable.
-    assert sync_native_assets.sync(intel, check=True, manifest_only=True) == 0
+    # CRLF in synced native file fails --check.
+    android_prompt = android / "pipeline" / "src" / "main" / "assets" / "sms_processing" / "prompts" / "sms-extractor.txt"
+    android_prompt.write_bytes(lf_data.replace(b"\n", b"\r\n"))
+    assert sync_native_assets.sync(intel, check=True, target="android") == 1
+    assert "CR/CRLF" in capsys.readouterr().err
+    assert sync_native_assets.sync(intel, check=False, target="android") == 0
+    assert b"\r" not in android_prompt.read_bytes()
+
+    # Manifest contract IDs match canonical prompt/grammar headers and policy profiles.
+    manifest_path = intel / "configs" / "sms_processing" / "release-manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_path = {item["path"]: item["contract"] for item in manifest["artifacts"]}
+    assert by_path["prompts/sms-extractor.txt"] == "pocketfinancer.extractor-prompt/1"
+    assert by_path["prompts/apple-fm-sms-extractor.txt"] == "pocketfinancer.apple-fm-extractor-prompt/1"
+    assert by_path["grammars/sms-extractor.gbnf"] == "pocketfinancer.extractor-grammar/1"
+
+    # Editing persistence-policy.json propagates into manifest when syncing single target.
+    policy_path = intel / "configs" / "sms_processing" / "profiles" / "persistence-policy.json"
+    policy = json.loads(policy_path.read_text(encoding="utf-8"))
+    policy["duplicate_window_ms"] = 123_456
+    policy_path.write_text(json.dumps(policy) + "\n", encoding="utf-8")
+    assert sync_native_assets.sync(intel, check=False, target="android") == 0
+    updated_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert updated_manifest["duplicate_window_ms"] == 123_456
+
     with pytest.raises(ValueError, match="unsupported target"):
         sync_native_assets.sync(intel, target="web")
+
+
+def test_cli_sync_native_assets_supports_target_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    from pocketfinancer_sms import cli
+
+    assert cli.main(["--repo-root", str(ROOT), "sync-native-assets", "--check", "--manifest-only", "--target", "ios"]) == 0
+    assert "verified" in capsys.readouterr().out

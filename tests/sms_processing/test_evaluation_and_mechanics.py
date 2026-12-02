@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import json
 import stat
 import sys
@@ -36,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/sms_processing/fixtures/extractor/synthetic-suite.jsonl"
 APPLE_SCHEMA = ROOT / "configs/sms_processing/schemas/apple-fm-flat.schema.json"
 STRING_FLAT_FIELDS = frozenset(
-    key for key in APPLE_FLAT_FIELDS if not key.endswith(("_start", "_end"))
+    key for key in APPLE_FLAT_FIELDS if not key.endswith(("Start", "End"))
 )
 
 
@@ -57,18 +56,18 @@ def _flat_gold(case: dict[str, Any]) -> dict[str, Any]:
         if content is None:
             continue
         if field == "amount":
-            value["amount_value"] = content["value"]
-            value["amount_currency"] = content["currency"]
+            value["amountValue"] = content["value"]
+            value["amountCurrency"] = content["currency"]
         elif field == "direction":
-            value["direction_value"] = content["value"]
+            value["directionValue"] = content["value"]
         elif field == "account":
-            value["account_reference"] = content["reference"]
+            value["accountReference"] = content["reference"]
         else:
-            value["counterparty_value"] = content["value"]
+            value["counterpartyValue"] = content["value"]
         span = content["evidence"]
-        value[f"{field}_start"] = span["start_scalar"]
-        value[f"{field}_end"] = span["end_scalar"]
-        value[f"{field}_text"] = span["text"]
+        value[f"{field}Start"] = span["start_scalar"]
+        value[f"{field}End"] = span["end_scalar"]
+        value[f"{field}Text"] = span["text"]
     return value
 
 
@@ -353,9 +352,14 @@ def test_apple_fake_provider_flat_guided_evaluation_and_error_isolation(
     assert summary["metrics"]["classification"]["accuracy"] == 1.0
     assert summary["metrics"]["strict_posted_exact_success"]["rate"] == 1.0
     assert provider.calls[0]["schema"] == json.loads(APPLE_SCHEMA.read_text(encoding="utf-8"))
+    expected_instructions = (
+        ROOT / "configs/sms_processing/prompts/apple-fm-sms-extractor.txt"
+    ).read_text(encoding="utf-8")
+    assert provider.calls[0]["instructions"] == expected_instructions
+    assert "The person's locale is" not in provider.calls[0]["instructions"]
 
     outputs: list[Any] = [_flat_gold(case) for case in cases]
-    outputs[0] = {**outputs[0], "amount_text": "PRIVATE_INVALID_SPAN"}
+    outputs[0] = {**outputs[0], "amountText": "PRIVATE_INVALID_SPAN"}
     outputs[1] = RuntimeError("PRIVATE_RUNTIME_PROMPT_ECHO")
     outputs[2] = {**outputs[2], "unexpected": "PRIVATE_UNKNOWN_FIELD"}
     bad = evaluate_apple_foundation_models(
@@ -380,6 +384,7 @@ def test_apple_lock_contention_locale_guard_and_sdk_adapter(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _allow_tmp_private(monkeypatch)
+    fcntl = pytest.importorskip("fcntl")
     locked = tmp_path / "locked"
     locked.mkdir()
     with (locked / "run.lock").open("a+b") as handle:
@@ -721,3 +726,95 @@ def test_crash_recovery_concurrency_and_resume_config_guard(tmp_path: Path) -> N
     with ThreadPoolExecutor(max_workers=2) as pool:
         routes = sorted(pool.map(execute_one, ["race-a", "race-b"]))
     assert routes == ["review", "transactions"]
+
+
+def test_windows_safe_lazy_fcntl_and_stateful_lin1_regressions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # INT-11: evaluation and cli work without top-level fcntl; locked eval fails cleanly.
+    _allow_tmp_private(monkeypatch)
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    with pytest.raises(ExtractorEvaluationError, match="POSIX host with fcntl"):
+        evaluate_apple_foundation_models(
+            ROOT, suite="synthetic", output_dir=tmp_path / "win_locked", provider=FakeAppleProvider([])
+        )
+    monkeypatch.undo()
+    _allow_tmp_private(monkeypatch)
+
+    # LIN-1: fresh refuses existing run file; resume refuses partial/missing run file.
+    run_path = tmp_path / "lin1.sqlite"
+    run = SyntheticPipelineRun(run_path)
+    try:
+        with pytest.raises(FileExistsError):
+            SyntheticPipelineRun(run_path)
+        with pytest.raises(ValueError, match="existing regular run file"):
+            SyntheticPipelineRun(tmp_path / "does_not_exist.sqlite", resume=True)
+
+        # LIN-1: same text without reliable identity remains two distinct inputs/operations.
+        anon_a = _msg(source_id=None, time_ms=10_000)
+        anon_b = _msg(source_id=None, time_ms=10_000)
+        rec_a = run.admit(anon_a)
+        rec_b = run.admit(anon_b)
+        assert rec_a.operation_id != rec_b.operation_id
+        assert rec_a.action == "new" and rec_b.action == "new"
+
+        # LIN-1: oversized amount and malformed unicode/JSON route to review (not interrupted).
+        bad_amt = run.admit(_msg("oversized", time_ms=20_000))
+        oversized_json = json.dumps(
+            {
+                "decision": "posted",
+                "amount": {
+                    "value": "999999999999999999999999.00",
+                    "currency": "INR",
+                    "evidence": {"start_scalar": 0, "end_scalar": 11, "text": "INR 17.25 w"},
+                },
+                "direction": {
+                    "value": "debit",
+                    "evidence": {"start_scalar": 14, "end_scalar": 21, "text": "debited"},
+                },
+                "account": {
+                    "reference": "XX7654",
+                    "evidence": {"start_scalar": 35, "end_scalar": 41, "text": "XX7654"},
+                },
+                "counterparty": None,
+            }
+        )
+        assert run.execute(bad_amt.operation_id, SuppliedRuntime([oversized_json])).route == "review"
+        bad_uni = run.admit(_msg("bad-unicode", time_ms=30_000))
+        assert run.execute(bad_uni.operation_id, SuppliedRuntime(["\ud800"])).route == "review"
+        assert (
+            run.db.execute(
+                "SELECT raw_output FROM attempts WHERE operation_id = ?", (bad_uni.operation_id,)
+            ).fetchone()[0]
+            is not None
+        )
+
+        # LIN-1: executing a stale ready parent after retry creation fences without model invocation.
+        parent = run.admit(_msg("stale-parent", time_ms=40_000))
+        child = run.admit(_msg("stale-parent", time_ms=40_000), retry_of=parent.operation_id)
+        fenced_runtime = SuppliedRuntime([_posted_json()])
+        stale_receipt = run.execute(parent.operation_id, fenced_runtime)
+        assert stale_receipt.route == "superseded"
+        assert stale_receipt.model_invoked is False
+        assert fenced_runtime.calls == 0
+        assert run.execute(child.operation_id, fenced_runtime).route == "review"
+
+        # LIN-1: confirm_account rolls back account creation if ledger insert fails.
+        run.db.execute(
+            "INSERT INTO accounts VALUES ('acct-existing', 'bank_account', '[\"XX7654\"]')"
+        )
+        # Force ledger conflict on child's source_key while trying to confirm a new account id.
+        run.db.execute(
+            "INSERT INTO ledger VALUES (?, 'other-op', 'acct-existing', 'debit', 1725, 'INR', 40000, '{}')",
+            (_msg("stale-parent", time_ms=40_000).reliable_key,),
+        )
+        with pytest.raises(Exception):
+            run.confirm_account(child.operation_id, "acct-new-should-rollback")
+        assert (
+            run.db.execute(
+                "SELECT 1 FROM accounts WHERE id = 'acct-new-should-rollback'"
+            ).fetchone()
+            is None
+        )
+    finally:
+        run.close()

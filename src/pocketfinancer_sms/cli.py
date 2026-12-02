@@ -117,6 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sync.add_argument("--check", action="store_true")
     sync.add_argument("--manifest-only", action="store_true")
+    sync.add_argument("--target", choices=("all", "android", "ios"), default="all")
     return parser
 
 
@@ -138,6 +139,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.repo_root.resolve(),
                 check=args.check,
                 manifest_only=args.manifest_only,
+                target=args.target,
             )
         if args.command == "build-corpus":
             summary = build_private_corpus(args.repo_root, args.config)

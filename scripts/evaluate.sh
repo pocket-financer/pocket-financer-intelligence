@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 
 source scripts/activate_wsl.sh
 
-GRAMMAR="${GRAMMAR:-configs/sms_processing/grammars/sms-extractor.gbnf}"
+GRAMMAR="${GRAMMAR:-DATA/sms_extraction.gbnf}"
 THINKING="${THINKING:-auto}"
 
 MODE="full+smoke"

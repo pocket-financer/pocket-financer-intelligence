@@ -272,13 +272,20 @@ def _validate_payload(payload: Any, envelope: dict[str, Any]) -> list[dict[str, 
         raise PrivateArtifactError("native trace payload record count does not match")
     operation_ids: set[str] = set()
     references: set[str] = set()
-    required = {
-        "operation_id", "source_ref_hash", "operation", "configuration",
-        "deterministic_analysis", "machine_proposal", "reconstructed_result",
-        "persistence_decision", "processing_trace", "native_feedback",
+    base_required = {
+        "operation_id",
+        "source_ref_hash",
+        "operation",
+        "configuration",
+        "deterministic_analysis",
+        "persistence_decision",
+        "processing_trace",
+        "native_feedback",
     }
+    legacy_shape = base_required | {"machine_proposal", "reconstructed_result"}
+    extractor_shape = base_required | {"extractor_output", "processing_result"}
     for record in records:
-        if not isinstance(record, dict) or set(record) != required:
+        if not isinstance(record, dict) or set(record) not in (legacy_shape, extractor_shape):
             raise PrivateArtifactError("native trace record shape is invalid")
         try:
             operation_id = str(uuid.UUID(record["operation_id"]))
@@ -305,7 +312,7 @@ def _candidate_coverage(record: dict[str, Any]) -> dict[str, int]:
     candidate_ids = {
         item.get("candidate_id") for item in candidates if isinstance(item, dict)
     } - {None}
-    proposal = record["machine_proposal"]
+    proposal = record.get("machine_proposal")
     selected = set()
     if isinstance(proposal, dict) and proposal.get("decision") == "posted":
         selected = {

@@ -55,9 +55,9 @@ def normalized_template(body: str) -> str:
 
 def sender_family(sender: str) -> str:
     value = unicodedata.normalize("NFKC", sender).strip().casefold()
-    value = _SENDER_PREFIX.sub("", value)
+    value = _SENDER_PREFIX.sub("", value).strip()
     value = _NUMBER.sub("#", value)
-    return value
+    return value or "unknown"
 
 
 def build_grouping(key: bytes, body: str, sender: str, timestamp: str) -> Grouping:
