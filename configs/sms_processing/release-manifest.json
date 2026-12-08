@@ -69,7 +69,7 @@
     {
       "path": "prompts/apple-fm-sms-extractor.txt",
       "contract": "pocketfinancer.apple-fm-extractor-prompt/1",
-      "sha256": "6836ce46ed5cdf4c89582d30a9af3d6b2a6532dfac6b4d26a7662ad50e8550a2"
+      "sha256": "1eeff8d9af045410fa41abb27ef11aa80feb622475781c21bd6dc4aedce4e747"
     },
     {
       "path": "prompts/sms-extractor.txt",
