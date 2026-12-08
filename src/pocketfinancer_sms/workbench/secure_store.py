@@ -286,7 +286,6 @@ def migrate_plaintext_store(
     try:
         connection = cipher.connect(str(source_path), timeout=10)
         try:
-            connection.execute("PRAGMA key = ''")
             version = connection.execute("PRAGMA cipher_version").fetchone()
             if version is None or not version[0]:
                 raise PrivateArtifactError("database driver did not prove SQLCipher support")

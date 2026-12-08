@@ -137,6 +137,8 @@ class WorkbenchWebServer:
                     reviewer = _one(query, "reviewer_id", required=True)
                     if path == "/api/progress":
                         result = service.store.progress(reviewer_id=reviewer)
+                    elif path == "/api/segregation":
+                        result = service.segregation(reviewer_id=reviewer)
                     elif path == "/api/resume":
                         result = service.load_resume(reviewer)
                     elif path == "/api/source-sets":
@@ -164,6 +166,9 @@ class WorkbenchWebServer:
                                 "candidate_coverage",
                                 "disagreement",
                                 "imported_feedback",
+                                "prefilter_decision",
+                                "prefilter_reason",
+                                "prefilter_false_exclusion",
                             )
                         }
                         result = service.list_rows(

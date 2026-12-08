@@ -131,12 +131,13 @@ def test_workbench_static_assets_keep_viewport_layout_and_filter_controls() -> N
 
     assert "html, body { height: 100%; }" in styles
     assert "[hidden] { display: none !important; }" in styles
-    assert "grid-template-rows: auto auto auto minmax(0, 1fr)" in styles
-    assert ".workspace { min-height: 0;" in styles
+    assert "grid-template-rows: auto minmax(0, 1fr);" in styles
+    assert ".workspace {\n  min-height: 0;" in styles
     assert 'el("detailContent").closest(".detail").scrollTop = 0;' in script
-    assert 'id="coverageToggleHint"' in markup
-    assert 'coverage.textContent = error.message || "Coverage data could not be loaded.";' in script
-    assert 'el("coveragePanel").addEventListener("toggle"' in script
+    assert 'id="segregationView"' in markup
+    assert 'id="segregationBuckets"' in markup
+    assert 'id="pipelineHealthCard"' in markup
+    assert "await loadSegregation();" in script
     assert 'id="sourceSetFilter"' in markup
     assert 'source_set: el("sourceSetFilter").value' in script
     assert 'el("sourceSetFilter").addEventListener("change"' in script
@@ -224,6 +225,7 @@ def test_ui_security_headers_auth_csrf_assets_and_blind_first_flow(tmp_path: Pat
         ) as resp:
             row = json.loads(resp.read())
             assert row["blind_locked"] is True and "analysis" not in row
+            assert row["prefilter"] is None and row["live_suggestions"] is None
 
         with urllib.request.urlopen(
             _request(
@@ -452,6 +454,158 @@ def test_http_source_sets_weak_correction_and_adjudication_endpoints(
             )
         ) as resp:
             assert json.loads(resp.read())["status"] == "adjudicated"
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+
+
+def test_http_segregation_prefilter_filters_and_live_suggestions(tmp_path: Path) -> None:
+    tx_body = BODY
+    otp_body = "Your OTP is 123456 for login."
+    false_excl_body = "Reported your fund balance INR 500 debited from account **1234 at SYNTH BROKER."
+    blind_body = "INR 900 was debited from account **9999 at BLIND MERCHANT."
+
+    def make_record(source_id: str, body: str, pool: str) -> dict:
+        analysis = DeterministicSmsAnalyzer(
+            CurrencyContext("INR", ("core-en", "india"))
+        ).analyze(body, operation_id=source_id, is_outgoing=False)
+        grouping = build_grouping(b"web-synthetic-key" * 2, body, "SYNTH-BANK", "2024-02-01T00:00:00Z")
+        return {
+            "contract": "pocketfinancer.corpus-record/1",
+            "source_id": source_id,
+            "source": {"body": body, "sender": "SYNTH-BANK"},
+            "source_metadata": {
+                "source_record_id": f"rec-{source_id}",
+                "source_row_index": 0,
+                "timestamp": "2024-02-01T00:00:00Z",
+                "service": "SMS",
+                "is_outgoing": False,
+            },
+            "analysis": analysis.to_dict(),
+            "weak_facets": {
+                "disposition": "retain_review",
+                "selector_action": "skip",
+                "operational_class": "ambiguous",
+                "event_state": "unknown",
+                "financial_family": None,
+                "payment_rail": None,
+                "confidence": "low",
+                "reason_codes": [],
+            },
+            "grouping": asdict(grouping),
+            "pool": pool,
+            "review_state": "unreviewed",
+            "provenance": {"corpus_run_id": "synthetic-web-seg"},
+        }
+
+    records = [
+        make_record("src_" + "1" * 32, tx_body, "annotation_training"),
+        make_record("src_" + "2" * 32, otp_body, "annotation_training"),
+        make_record("src_" + "3" * 32, false_excl_body, "annotation_development"),
+        make_record("src_" + "4" * 32, blind_body, "protected_test"),
+    ]
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    store = WorkbenchStore(tmp_path / "private" / "workbench.sqlite3")
+    store.import_manifest(manifest, corpus_run_id="synthetic-web-seg")
+    server = WorkbenchWebServer(WorkbenchService(store), port=0, token="synthetic-token")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(urllib.error.HTTPError) as unauth:
+            urllib.request.urlopen(
+                _request(server, "/api/segregation?reviewer_id=r1", authorized=False)
+            )
+        assert unauth.value.code == 401
+
+        def span(text: str, src: str) -> dict:
+            start = src.index(text)
+            return SourceSpan.from_source(src, start, start + len(text)).to_dict()
+
+        false_excl_payload = {
+            "contract": "pocketfinancer.canonical-label/2",
+            "decision": "posted",
+            "operational_class": "posted_candidate",
+            "event_state": "posted",
+            "financial_family": "bank_transfer",
+            "payment_rail": "unknown",
+            "event": {
+                "amount_value": "500",
+                "currency": "INR",
+                "amount_span": span("INR 500", false_excl_body),
+                "direction": "debit",
+                "direction_span": span("debited", false_excl_body),
+                "account_reference": "**1234",
+                "account_span": span("**1234", false_excl_body),
+                "existing_account_id": None,
+                "counterparty": "SYNTH BROKER",
+                "counterparty_span": span("SYNTH BROKER", false_excl_body),
+            },
+            "uncertain": False,
+            "notes": "",
+        }
+        with urllib.request.urlopen(
+            _request(
+                server,
+                "/api/submit",
+                payload={
+                    "source_id": records[2]["source_id"],
+                    "reviewer_id": "r1",
+                    "expected_revision": 0,
+                    "payload": false_excl_payload,
+                },
+            )
+        ):
+            pass
+
+        with urllib.request.urlopen(
+            _request(server, "/api/segregation?reviewer_id=r1")
+        ) as resp:
+            seg = json.loads(resp.read())
+        assert seg["total_rows"] == 4
+        assert seg["non_blind_total"] == 3
+        assert seg["blind_locked_total"] == 1
+        assert seg["blind_pools"] == {"protected_test": 1, "later_time_holdout": 0}
+        assert seg["pipeline_health"]["prefilter"]["false_exclusions"] == 1
+        assert seg["pipeline_health"]["prefilter"]["false_exclusion_source_ids"] == [
+            records[2]["source_id"]
+        ]
+
+        with urllib.request.urlopen(
+            _request(server, "/api/rows?reviewer_id=r1&prefilter_decision=pass")
+        ) as resp:
+            passed = json.loads(resp.read())
+        assert passed["total"] == 1
+        assert passed["rows"][0]["source_id"] == records[0]["source_id"]
+        assert passed["rows"][0]["prefilter_decision"] == "pass"
+        assert passed["rows"][0]["prefilter_reason"] == "eligible"
+
+        with urllib.request.urlopen(
+            _request(server, "/api/rows?reviewer_id=r1&prefilter_false_exclusion=yes")
+        ) as resp:
+            false_rows = json.loads(resp.read())
+        assert false_rows["total"] == 1
+        assert false_rows["rows"][0]["source_id"] == records[2]["source_id"]
+
+        with urllib.request.urlopen(
+            _request(server, f"/api/row?reviewer_id=r1&source_id={records[0]['source_id']}")
+        ) as resp:
+            detail = json.loads(resp.read())
+        assert detail["prefilter"] == {
+            "policy_id": "sms-prefilter/1",
+            "decision": "pass",
+            "reason": "eligible",
+        }
+        assert detail["live_suggestions"]["amount"][0]["amount_value"] == "15"
+        assert detail["live_suggestions"]["direction"][0]["direction"] == "debit"
+
+        with urllib.request.urlopen(
+            _request(server, f"/api/row?reviewer_id=r1&source_id={records[3]['source_id']}")
+        ) as resp:
+            blind_detail = json.loads(resp.read())
+        assert blind_detail["blind_locked"] is True
+        assert blind_detail["prefilter"] is None
+        assert blind_detail["live_suggestions"] is None
     finally:
         server.shutdown()
         thread.join(timeout=2)
