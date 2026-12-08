@@ -971,3 +971,410 @@ def test_source_set_hash_and_ids_use_one_snapshot(
             reviewer_id="reviewer-one",
             filters={"source_set": "synthetic-source-set"},
         )
+
+
+def _custom_manifest_record(
+    *,
+    source_id: str,
+    body: str,
+    pool: str = "annotation_training",
+    sender: str = "SYNTH-BANK",
+    timestamp: str = "2024-03-01T00:00:00Z",
+) -> dict:
+    analysis = DeterministicSmsAnalyzer(CurrencyContext("INR", ("core-en", "india"))).analyze(
+        body, operation_id=source_id, is_outgoing=False
+    )
+    grouping = build_grouping(b"synthetic-key" * 3, body, sender, timestamp)
+    return {
+        "contract": "pocketfinancer.corpus-record/1",
+        "source_id": source_id,
+        "source": {"body": body, "sender": sender},
+        "source_metadata": {
+            "source_record_id": f"rec-{source_id}",
+            "source_row_index": 0,
+            "timestamp": timestamp,
+            "service": "SMS",
+            "is_outgoing": False,
+        },
+        "analysis": analysis.to_dict(),
+        "weak_facets": {
+            "disposition": "retain_review",
+            "selector_action": "skip",
+            "operational_class": "ambiguous",
+            "event_state": "unknown",
+            "financial_family": None,
+            "payment_rail": None,
+            "confidence": "low",
+            "reason_codes": [],
+        },
+        "grouping": asdict(grouping),
+        "pool": pool,
+        "review_state": "unreviewed",
+        "provenance": {"corpus_run_id": "synthetic-seg-run"},
+    }
+
+
+def _v2_posted_for_body(
+    body: str,
+    *,
+    amount_text: str,
+    amount_value: str,
+    direction: str,
+    direction_text: str,
+    account_text: str,
+    account_reference: str,
+    counterparty_text: str | None = None,
+) -> dict:
+    def span(text: str) -> dict:
+        start = body.index(text)
+        return SourceSpan.from_source(body, start, start + len(text)).to_dict()
+
+    return {
+        "contract": "pocketfinancer.canonical-label/2",
+        "decision": "posted",
+        "operational_class": "posted_candidate",
+        "event_state": "posted",
+        "financial_family": "bank_transfer",
+        "payment_rail": "bank_internal",
+        "event": {
+            "amount_value": amount_value,
+            "currency": "INR",
+            "amount_span": span(amount_text),
+            "direction": direction,
+            "direction_span": span(direction_text),
+            "account_reference": account_reference,
+            "account_span": span(account_text),
+            "existing_account_id": None,
+            "counterparty": counterparty_text,
+            "counterparty_span": span(counterparty_text) if counterparty_text is not None else None,
+        },
+        "uncertain": False,
+        "notes": "",
+    }
+
+
+def _v2_none_payload() -> dict:
+    return {
+        "contract": "pocketfinancer.canonical-label/2",
+        "decision": "none",
+        "operational_class": "non_financial",
+        "event_state": "no_event",
+        "financial_family": None,
+        "payment_rail": None,
+        "event": None,
+        "uncertain": False,
+        "notes": "",
+    }
+
+
+def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tx_body = "INR 120.50 was debited from account **1234 at SYNTH MART."
+    false_excl_body = "Reported your fund balance INR 500 debited from account **5678 at SYNTH BROKER."
+    otp_body = "Your OTP is 445566 for login."
+    pass_none_body = "Your account **1234 balance is INR 500."
+    no_digits_body = "Welcome to synthetic alerts."
+    disagreed_body = "INR 75.00 was credited to account **2222 from FRIEND."
+    blind_test_body = "INR 999 was debited from account **4321 at BLIND SHOP."
+    blind_holdout_body = "Your OTP is 987654 for login."
+
+    records = [
+        _custom_manifest_record(source_id="src_" + "1" * 32, body=tx_body),
+        _custom_manifest_record(source_id="src_" + "2" * 32, body=false_excl_body),
+        _custom_manifest_record(source_id="src_" + "3" * 32, body=otp_body),
+        _custom_manifest_record(source_id="src_" + "4" * 32, body=pass_none_body),
+        _custom_manifest_record(source_id="src_" + "5" * 32, body=no_digits_body),
+        _custom_manifest_record(source_id="src_" + "6" * 32, body=disagreed_body),
+        _custom_manifest_record(
+            source_id="src_" + "7" * 32, body=blind_test_body, pool="protected_test"
+        ),
+        _custom_manifest_record(
+            source_id="src_" + "8" * 32, body=blind_holdout_body, pool="later_time_holdout"
+        ),
+    ]
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    store = WorkbenchStore(tmp_path / "private" / "workbench.sqlite3")
+    assert store.import_manifest(manifest, corpus_run_id="synthetic-seg-run") == 8
+
+    prefilter_calls = 0
+    import pocketfinancer_sms.workbench.service as service_module
+
+    real_prefilter = service_module.prefilter
+
+    def counted_prefilter(body: str):
+        nonlocal prefilter_calls
+        prefilter_calls += 1
+        return real_prefilter(body)
+
+    monkeypatch.setattr(service_module, "prefilter", counted_prefilter)
+    service = WorkbenchService(store)
+
+    # Submit labels on non-blind rows.
+    service.submit(
+        source_id=records[0]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_posted_for_body(
+            tx_body,
+            amount_text="INR 120.50",
+            amount_value="120.50",
+            direction="debit",
+            direction_text="debited",
+            account_text="**1234",
+            account_reference="**1234",
+            counterparty_text="SYNTH MART",
+        ),
+    )
+    # Unanimous second reviewer on row 0 (different label_id/notes, identical semantics).
+    second_tx = _v2_posted_for_body(
+        tx_body,
+        amount_text="INR 120.50",
+        amount_value="120.50",
+        direction="debit",
+        direction_text="debited",
+        account_text="**1234",
+        account_reference="**1234",
+        counterparty_text="SYNTH MART",
+    )
+    second_tx["notes"] = "unanimous confirmation"
+    service.submit(
+        source_id=records[0]["source_id"],
+        reviewer_id="reviewer-b",
+        expected_revision=0,
+        payload=second_tx,
+    )
+    # False exclusion: brokerage_eod_report excluded by prefilter, but labeled posted.
+    service.submit(
+        source_id=records[1]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_posted_for_body(
+            false_excl_body,
+            amount_text="INR 500",
+            amount_value="500",
+            direction="debit",
+            direction_text="debited",
+            account_text="**5678",
+            account_reference="**5678",
+            counterparty_text="SYNTH BROKER",
+        ),
+    )
+    # Excluded non-transaction -> avoided_calls.
+    service.submit(
+        source_id=records[2]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_none_payload(),
+    )
+    # Passed non-transaction -> passed_non_transactions.
+    service.submit(
+        source_id=records[3]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_none_payload(),
+    )
+    # Disagreed row (not adjudicated yet -> excluded from committed pipeline_health).
+    service.submit(
+        source_id=records[5]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_posted_for_body(
+            disagreed_body,
+            amount_text="INR 75.00",
+            amount_value="75.00",
+            direction="credit",
+            direction_text="credited",
+            account_text="**2222",
+            account_reference="**2222",
+            counterparty_text="FRIEND",
+        ),
+    )
+    service.submit(
+        source_id=records[5]["source_id"],
+        reviewer_id="reviewer-b",
+        expected_revision=0,
+        payload=_v2_none_payload(),
+    )
+    # Submit on blind row WITHOUT revealing -> must still remain blind-locked!
+    service.submit(
+        source_id=records[6]["source_id"],
+        reviewer_id="reviewer-a",
+        expected_revision=0,
+        payload=_v2_posted_for_body(
+            blind_test_body,
+            amount_text="INR 999",
+            amount_value="999",
+            direction="debit",
+            direction_text="debited",
+            account_text="**4321",
+            account_reference="**4321",
+            counterparty_text="BLIND SHOP",
+        ),
+    )
+
+    seg = service.segregation("reviewer-a")
+    assert prefilter_calls == 8
+    # Calling again uses cache without re-running prefilter().
+    seg_cached = service.segregation("reviewer-a")
+    assert seg_cached == seg
+    assert prefilter_calls == 8
+
+    assert seg["policy_id"] == "sms-prefilter/1"
+    assert seg["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert seg["total_rows"] == 8
+    assert seg["blind_locked_total"] == 2
+    assert seg["non_blind_total"] == 6
+    assert seg["blind_pools"] == {"protected_test": 1, "later_time_holdout": 1}
+    assert seg["annotated_total"] == 6
+    assert sum(bucket["count"] for bucket in seg["buckets"]) == seg["non_blind_total"]
+    assert seg["buckets"][0]["decision"] == "pass"
+    assert seg["buckets"][0]["reason"] == "eligible"
+    assert seg["buckets"][0]["count"] == 3
+    assert seg["buckets"][0]["reviewed_count"] == 3
+    assert seg["buckets"][0]["submitted_posted"] == 1
+    assert seg["buckets"][0]["submitted_none"] == 1
+    assert len(seg["buckets"]) == 9
+
+    health = seg["pipeline_health"]
+    assert health["annotated_non_blind_total"] == 4
+    assert health["annotated_posted_total"] == 2
+    assert health["annotated_none_total"] == 2
+    assert health["annotated_abstain_total"] == 0
+    assert health["prefilter"]["false_exclusions"] == 1
+    assert health["prefilter"]["false_exclusion_source_ids"] == [records[1]["source_id"]]
+    assert health["prefilter"]["avoided_calls"] == 1
+    assert health["prefilter"]["passed_non_transactions"] == 1
+    assert health["prefilter"]["passed_transactions"] == 1
+    assert health["analyzer"]["evaluated_posted_count"] == 2
+    assert health["analyzer"]["fields"]["amount"] == {
+        "exact_span_hits": 2, "value_hits": 2, "total": 2,
+    }
+    assert health["analyzer"]["fields"]["direction"] == {
+        "exact_span_hits": 1, "value_hits": 2, "total": 2,
+    }
+    assert health["analyzer"]["fields"]["account"]["value_hits"] == 2
+    assert health["analyzer"]["fields"]["account"]["total"] == 2
+    assert health["analyzer"]["fields"]["counterparty"]["total"] == 2
+
+    # Blind-locked rows must have prefilter=None and live_suggestions=None,
+    # and must never show up in prefilter-filtered /api/rows.
+    blind_detail = service.view_row(records[6]["source_id"], "reviewer-a")
+    assert blind_detail["blind_locked"] is True
+    assert blind_detail["prefilter"] is None
+    assert blind_detail["live_suggestions"] is None
+
+    blind_list = service.list_rows(
+        reviewer_id="reviewer-a", filters={"pool": "protected_test"},
+    )
+    assert blind_list["rows"][0]["prefilter_decision"] is None
+    assert blind_list["rows"][0]["prefilter_reason"] is None
+
+    assert service.list_rows(
+        reviewer_id="reviewer-a",
+        filters={"pool": "protected_test", "prefilter_decision": "pass"},
+    )["total"] == 0
+    assert service.list_rows(
+        reviewer_id="reviewer-a",
+        filters={"prefilter_decision": "pass"},
+    )["total"] == 3
+    assert service.list_rows(
+        reviewer_id="reviewer-a",
+        filters={"prefilter_false_exclusion": "yes"},
+    )["rows"][0]["source_id"] == records[1]["source_id"]
+
+    # After reveal, reviewer-a unlocks prefilter & live_suggestions on that row.
+    revealed = service.reveal(records[6]["source_id"], "reviewer-a")
+    assert revealed["blind_locked"] is False
+    assert revealed["prefilter"] == {
+        "policy_id": "sms-prefilter/1",
+        "decision": "pass",
+        "reason": "eligible",
+    }
+    assert revealed["live_suggestions"]["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert revealed["live_suggestions"]["amount"][0]["amount_value"] == "999"
+    assert revealed["live_suggestions"]["amount"][0]["currency"] == "INR"
+    assert revealed["live_suggestions"]["direction"][0]["direction"] == "debit"
+    assert revealed["live_suggestions"]["account"][0]["account_reference"] == "4321"
+    assert revealed["live_suggestions"]["counterparty"][0]["counterparty"] == "BLIND SHOP"
+
+
+def test_live_suggestions_formatting_prefilter_filters_and_resume(tmp_path: Path) -> None:
+    body = "INR 15.50 was debited from account **1234 at SYNTH STORE."
+    otp_body = "Use OTP 123456 to sign in."
+    records = [
+        _custom_manifest_record(source_id="src_" + "a" * 32, body=body),
+        _custom_manifest_record(source_id="src_" + "b" * 32, body=otp_body),
+    ]
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    store = WorkbenchStore(tmp_path / "private" / "workbench.sqlite3")
+    store.import_manifest(manifest, corpus_run_id="synthetic-seg-run")
+    service = WorkbenchService(store)
+
+    row = service.view_row(records[0]["source_id"], "reviewer-one")
+    assert row["prefilter"] == {
+        "policy_id": "sms-prefilter/1",
+        "decision": "pass",
+        "reason": "eligible",
+    }
+    suggestions = row["live_suggestions"]
+    assert suggestions["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert suggestions["amount"] == [
+        {
+            "text": "INR 15.50",
+            "start_scalar": 0,
+            "end_scalar": 9,
+            "amount_value": "15.5",
+            "currency": "INR",
+            "currency_source": "explicit_code",
+            "minor_units": 1550,
+        }
+    ]
+    assert suggestions["direction"] == [
+        {
+            "text": "was debited",
+            "start_scalar": body.index("was debited"),
+            "end_scalar": body.index("was debited") + len("was debited"),
+            "direction": "debit",
+        }
+    ]
+    assert suggestions["account"][0]["account_reference"] == "1234"
+    assert suggestions["counterparty"][0]["counterparty"] == "SYNTH STORE"
+
+    excluded = service.list_rows(
+        reviewer_id="reviewer-one",
+        filters={"prefilter_decision": "exclude", "prefilter_reason": "otp_verification"},
+    )
+    assert excluded["total"] == 1
+    assert excluded["rows"][0]["source_id"] == records[1]["source_id"]
+    assert excluded["rows"][0]["prefilter_decision"] == "exclude"
+    assert excluded["rows"][0]["prefilter_reason"] == "otp_verification"
+
+    saved = service.save_resume(
+        reviewer_id="reviewer-one",
+        source_id=records[1]["source_id"],
+        offset=0,
+        filters={"prefilter_decision": "exclude", "prefilter_reason": "otp_verification"},
+    )
+    assert service.load_resume("reviewer-one") == saved
+
+    with pytest.raises(WorkbenchValidationError, match="prefilter decision"):
+        service.list_rows(reviewer_id="reviewer-one", filters={"prefilter_decision": "maybe"})
+    with pytest.raises(WorkbenchValidationError, match="prefilter false exclusion"):
+        service.list_rows(
+            reviewer_id="reviewer-one", filters={"prefilter_false_exclusion": "no"}
+        )
+
+    # Refresh cache automatically when corpus row count changes.
+    extra = _custom_manifest_record(
+        source_id="src_" + "c" * 32, body="Your recharge pack has expired on 9876."
+    )
+    manifest.write_text(
+        "".join(json.dumps(r) + "\n" for r in [*records, extra]), encoding="utf-8"
+    )
+    assert store.import_manifest(manifest, corpus_run_id="synthetic-seg-run") == 3
+    seg_after = service.segregation("reviewer-one")
+    assert seg_after["total_rows"] == 3
+    assert seg_after["non_blind_total"] == 3

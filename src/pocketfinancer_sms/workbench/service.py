@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from ..extractor import SourceSpan
+from ..analyzer import ANALYSIS_CONTRACT_V2, DeterministicSmsAnalyzer
+from ..currency import CurrencyContext, ISO_MINOR_UNITS, parse_money
+from ..extractor import (
+    ExtractionValidationError,
+    SourceSpan,
+    normalize_account_reference,
+    normalize_counterparty,
+)
 from ..labels import (
     CanonicalDecision,
     CanonicalEvent,
@@ -28,8 +36,9 @@ from ..labels import (
     validate_canonical_label,
     validate_canonical_label_v2,
 )
+from ..prefilter import POLICY_ID as PREFILTER_POLICY_ID, PrefilterResult, prefilter
 from ..provenance import object_sha256
-from ..types import CurrencyProvenance, Direction, EvidenceSpan
+from ..types import CandidateKind, CurrencyProvenance, Direction, EvidenceSpan
 from .native_import import NativeTraceImporter
 from .source_sets import SourceSetCatalog
 from .store import WorkbenchStore
@@ -37,12 +46,38 @@ from .store import WorkbenchStore
 
 PROTECTED_POOLS = frozenset({"protected_test", "later_time_holdout"})
 V2_CONTRACT = "pocketfinancer.canonical-label/2"
+STANDARD_EXCLUDE_REASONS = (
+    "otp_verification",
+    "collect_or_mandate_request",
+    "gaming_promo",
+    "telecom_notice",
+    "brokerage_eod_report",
+    "no_financial_cue",
+    "no_digits",
+    "empty",
+)
+_STANDARD_EXCLUDE_ORDER = {
+    reason: index for index, reason in enumerate(STANDARD_EXCLUDE_REASONS)
+}
+_PREFILTER_BUCKET_LABELS: dict[tuple[str, str], str] = {
+    ("pass", "eligible"): "Eligible (passes to SLM)",
+    ("exclude", "otp_verification"): "OTP / verification",
+    ("exclude", "collect_or_mandate_request"): "Collect / mandate request",
+    ("exclude", "gaming_promo"): "Gaming promo",
+    ("exclude", "telecom_notice"): "Telecom notice",
+    ("exclude", "brokerage_eod_report"): "Brokerage EOD report",
+    ("exclude", "no_financial_cue"): "No financial cue",
+    ("exclude", "no_digits"): "No digits",
+    ("exclude", "empty"): "Empty",
+}
+_FALSE_EXCLUSION_ID_LIMIT = 200
 RESUME_FILTERS = frozenset({
     "pool", "operational_class", "event_state", "financial_family",
     "payment_rail", "normalized_template_group", "sender_family_group",
     "sender_template_group", "time_group", "time_from", "time_to",
     "disposition", "selector_action", "review_state", "reviewer_state",
     "candidate_coverage", "disagreement", "imported_feedback", "source_set",
+    "prefilter_decision", "prefilter_reason", "prefilter_false_exclusion",
 })
 RESUME_SORTS = frozenset({
     "timestamp", "source_id", "pool", "review_state", "operational_class",
@@ -67,6 +102,10 @@ class WorkbenchService:
         self.source_sets = (
             SourceSetCatalog(store, private_root) if private_root is not None else None
         )
+        self._prefilter_lock = threading.Lock()
+        self._prefilter_cache: dict[tuple[str | None, str], PrefilterResult] = {}
+        self._prefilter_cache_meta: tuple[str | None, int] | None = None
+        self._analyzer_cache: dict[str, DeterministicSmsAnalyzer] = {}
 
     def list_source_sets(self) -> list[dict[str, str | int]]:
         if self.source_sets is None:
@@ -98,6 +137,20 @@ class WorkbenchService:
             except KeyError as exc:
                 raise WorkbenchValidationError("source set is unavailable") from exc
         filters = {key: value for key, value in filters.items() if key != "source_set"}
+        prefilter_decision = filters.pop("prefilter_decision", None)
+        prefilter_reason = filters.pop("prefilter_reason", None)
+        prefilter_false_exclusion = filters.pop("prefilter_false_exclusion", None)
+        if prefilter_decision and prefilter_decision not in {"pass", "exclude"}:
+            raise WorkbenchValidationError("prefilter decision filter is invalid")
+        if prefilter_reason is not None and (
+            not isinstance(prefilter_reason, str) or len(prefilter_reason) > 128
+        ):
+            raise WorkbenchValidationError("prefilter reason filter is invalid")
+        if prefilter_false_exclusion and prefilter_false_exclusion != "yes":
+            raise WorkbenchValidationError("prefilter false exclusion filter is invalid")
+        has_prefilter_filter = bool(
+            prefilter_decision or prefilter_reason or prefilter_false_exclusion
+        )
         pool = filters.get("pool")
         hidden_filters = {
             "operational_class",
@@ -123,6 +176,43 @@ class WorkbenchService:
             filters = {**filters, "exclude_protected": "true"}
         if filters.get("imported_feedback") and self.native_trace_importer is None:
             raise WorkbenchValidationError("imported feedback view is unavailable")
+
+        revealed_ids = self.store.revealed_source_ids(reviewer_id)
+        if has_prefilter_filter:
+            run_id, meta_rows = self._ensure_prefilter_cache()
+            matching_ids: set[str] = {
+                row["source_id"]
+                for row in meta_rows
+                if row["pool"] not in PROTECTED_POOLS or row["source_id"] in revealed_ids
+            }
+            if source_ids is not None:
+                matching_ids &= set(source_ids)
+            if prefilter_decision:
+                matching_ids = {
+                    sid
+                    for sid in matching_ids
+                    if self._prefilter_cache[(run_id, sid)].decision == prefilter_decision
+                }
+            if prefilter_reason:
+                matching_ids = {
+                    sid
+                    for sid in matching_ids
+                    if self._prefilter_cache[(run_id, sid)].reason == prefilter_reason
+                }
+            if prefilter_false_exclusion == "yes":
+                committed_by_source = self.store.committed_annotations_by_source()
+                false_exclusion_ids: set[str] = set()
+                for sid in matching_ids:
+                    if self._prefilter_cache[(run_id, sid)].decision != "exclude":
+                        continue
+                    label = _select_committed_v2_label(committed_by_source.get(sid, ()))
+                    if label is not None and label.get("decision") == "posted":
+                        false_exclusion_ids.add(sid)
+                matching_ids = false_exclusion_ids
+            source_ids = tuple(sorted(matching_ids))
+        else:
+            run_id = self.store.corpus_run_id()
+
         result = self.store.list_rows(
             filters=filters,
             search=search,
@@ -134,14 +224,17 @@ class WorkbenchService:
             source_ids=source_ids,
         )
         for row in result["rows"]:
-            if row["pool"] in PROTECTED_POOLS and not self._may_reveal(
-                row["source_id"], reviewer_id
-            ):
+            if row["pool"] in PROTECTED_POOLS and row["source_id"] not in revealed_ids:
                 for name in hidden_filters:
                     row[name] = None
                 row["blind_locked"] = True
+                row["prefilter_decision"] = None
+                row["prefilter_reason"] = None
             else:
+                pf = self._get_prefilter(row["source_id"], row["body"], run_id=run_id)
                 row["blind_locked"] = False
+                row["prefilter_decision"] = pf.decision
+                row["prefilter_reason"] = pf.reason
         return result
 
     def save_resume(
@@ -216,6 +309,8 @@ class WorkbenchService:
             ),
         }
         if may_reveal:
+            body = record["source"]["body"]
+            pf = self._get_prefilter(source_id, body)
             native_traces = (
                 self.native_trace_importer.records_for_source(source_id)
                 if self.native_trace_importer is not None
@@ -223,6 +318,12 @@ class WorkbenchService:
             )
             result.update(
                 {
+                    "prefilter": {
+                        "policy_id": PREFILTER_POLICY_ID,
+                        "decision": pf.decision,
+                        "reason": pf.reason,
+                    },
+                    "live_suggestions": self._build_live_suggestions(source_id, record),
                     "analysis": record["analysis"],
                     "weak_facets": record["weak_facets"],
                     "grouping": record["grouping"],
@@ -231,11 +332,159 @@ class WorkbenchService:
                     "candidate_coverage": _candidate_coverage(record["analysis"]),
                     "native_traces": native_traces,
                     "native_suggestions": _native_evidence_suggestions(
-                        native_traces, record["source"]["body"]
+                        native_traces, body
                     ),
                 }
             )
+        else:
+            result.update({"prefilter": None, "live_suggestions": None})
         return result
+
+    def segregation(self, reviewer_id: str) -> dict[str, Any]:
+        if not reviewer_id:
+            raise WorkbenchValidationError("reviewer_id is required")
+        run_id, meta_rows = self._ensure_prefilter_cache()
+        revealed_ids = self.store.revealed_source_ids(reviewer_id)
+        committed_by_source = self.store.committed_annotations_by_source()
+
+        total_rows = len(meta_rows)
+        blind_pools = {"protected_test": 0, "later_time_holdout": 0}
+        blind_locked_total = 0
+        non_blind_total = 0
+        annotated_total = 0
+
+        bucket_map: dict[tuple[str, str], dict[str, Any]] = {
+            ("pass", "eligible"): _empty_bucket("pass", "eligible"),
+            **{
+                ("exclude", reason): _empty_bucket("exclude", reason)
+                for reason in STANDARD_EXCLUDE_REASONS
+            },
+        }
+
+        annotated_non_blind_total = 0
+        annotated_posted_total = 0
+        annotated_none_total = 0
+        annotated_abstain_total = 0
+        false_exclusions = 0
+        false_exclusion_source_ids: list[str] = []
+        avoided_calls = 0
+        passed_non_transactions = 0
+        passed_transactions = 0
+
+        evaluated_posted_count = 0
+        field_stats = {
+            "amount": {"exact_span_hits": 0, "value_hits": 0, "total": 0},
+            "direction": {"exact_span_hits": 0, "value_hits": 0, "total": 0},
+            "account": {"exact_span_hits": 0, "value_hits": 0, "total": 0},
+            "counterparty": {"exact_span_hits": 0, "value_hits": 0, "total": 0},
+        }
+
+        for row in meta_rows:
+            sid = row["source_id"]
+            pool = row["pool"]
+            review_state = row["review_state"]
+            if pool in blind_pools:
+                blind_pools[pool] += 1
+            if review_state in {"submitted", "adjudicated"}:
+                annotated_total += 1
+            if pool in PROTECTED_POOLS and sid not in revealed_ids:
+                blind_locked_total += 1
+                continue
+
+            non_blind_total += 1
+            pf = self._prefilter_cache[(run_id, sid)]
+            key = (pf.decision, pf.reason)
+            bucket = bucket_map.get(key)
+            if bucket is None:
+                bucket = _empty_bucket(pf.decision, pf.reason)
+                bucket_map[key] = bucket
+            bucket["count"] += 1
+            if review_state in {"submitted", "adjudicated"}:
+                bucket["reviewed_count"] += 1
+
+            entries = committed_by_source.get(sid)
+            if not entries:
+                continue
+            label = _select_committed_v2_label(entries)
+            if label is None:
+                continue
+
+            decision = label.get("decision")
+            annotated_non_blind_total += 1
+            if decision == "posted":
+                bucket["submitted_posted"] += 1
+                annotated_posted_total += 1
+                if pf.decision == "exclude":
+                    false_exclusions += 1
+                    if len(false_exclusion_source_ids) < _FALSE_EXCLUSION_ID_LIMIT:
+                        false_exclusion_source_ids.append(sid)
+                else:
+                    passed_transactions += 1
+                evaluated_posted_count += 1
+                self._score_analyzer_on_posted_row(
+                    source_id=sid,
+                    body=str(entries[0]["body"]),
+                    is_outgoing=entries[0]["is_outgoing"],
+                    primary_currency=entries[0]["primary_currency"],
+                    event=label.get("event") or {},
+                    field_stats=field_stats,
+                )
+            elif decision == "none":
+                bucket["submitted_none"] += 1
+                annotated_none_total += 1
+                if pf.decision == "exclude":
+                    avoided_calls += 1
+                else:
+                    passed_non_transactions += 1
+            elif decision == "abstain":
+                bucket["submitted_abstain"] += 1
+                annotated_abstain_total += 1
+
+        buckets = sorted(
+            bucket_map.values(),
+            key=lambda item: (
+                0
+                if (item["decision"], item["reason"]) == ("pass", "eligible")
+                else (1 if item["decision"] == "pass" else 2),
+                -item["count"],
+                _STANDARD_EXCLUDE_ORDER.get(item["reason"], 999),
+                item["reason"],
+            ),
+        )
+        for item in buckets:
+            item["pct"] = (
+                round((item["count"] / non_blind_total) * 100.0, 1)
+                if non_blind_total > 0
+                else 0.0
+            )
+
+        return {
+            "policy_id": PREFILTER_POLICY_ID,
+            "analysis_contract": ANALYSIS_CONTRACT_V2,
+            "total_rows": total_rows,
+            "non_blind_total": non_blind_total,
+            "blind_locked_total": blind_locked_total,
+            "blind_pools": blind_pools,
+            "annotated_total": annotated_total,
+            "buckets": buckets,
+            "pipeline_health": {
+                "annotated_non_blind_total": annotated_non_blind_total,
+                "annotated_posted_total": annotated_posted_total,
+                "annotated_none_total": annotated_none_total,
+                "annotated_abstain_total": annotated_abstain_total,
+                "prefilter": {
+                    "false_exclusions": false_exclusions,
+                    "false_exclusion_source_ids": false_exclusion_source_ids,
+                    "avoided_calls": avoided_calls,
+                    "passed_non_transactions": passed_non_transactions,
+                    "passed_transactions": passed_transactions,
+                },
+                "analyzer": {
+                    "evaluated_posted_count": evaluated_posted_count,
+                    "fields": field_stats,
+                },
+            },
+        }
 
     def save_draft(
         self,
@@ -433,6 +682,326 @@ class WorkbenchService:
         if record is None:
             raise WorkbenchValidationError("source row does not exist")
         return record
+
+    def _ensure_prefilter_cache(self) -> tuple[str | None, list[dict[str, Any]]]:
+        with self._prefilter_lock:
+            run_id = self.store.corpus_run_id()
+            row_count = self.store.corpus_row_count()
+            if self._prefilter_cache_meta == (run_id, row_count):
+                meta_rows = self.store.list_segregation_metadata()
+                if all((run_id, row["source_id"]) in self._prefilter_cache for row in meta_rows):
+                    return run_id, meta_rows
+            rows_with_body = self.store.list_corpus_bodies()
+            self._prefilter_cache = {
+                key: value
+                for key, value in self._prefilter_cache.items()
+                if key[0] == run_id
+            }
+            for row in rows_with_body:
+                self._prefilter_cache[(run_id, row["source_id"])] = prefilter(row["body"])
+            self._prefilter_cache_meta = (run_id, len(rows_with_body))
+            meta_rows = [
+                {
+                    "source_id": row["source_id"],
+                    "pool": row["pool"],
+                    "review_state": row["review_state"],
+                }
+                for row in rows_with_body
+            ]
+            return run_id, meta_rows
+
+    def _get_prefilter(
+        self,
+        source_id: str,
+        body: str,
+        *,
+        run_id: str | None = None,
+    ) -> PrefilterResult:
+        resolved_run_id = run_id if run_id is not None else self.store.corpus_run_id()
+        key = (resolved_run_id, source_id)
+        with self._prefilter_lock:
+            cached = self._prefilter_cache.get(key)
+            if cached is not None:
+                return cached
+        computed = prefilter(body)
+        with self._prefilter_lock:
+            self._prefilter_cache[key] = computed
+        return computed
+
+    def _get_analyzer(self, primary_currency: str | None) -> DeterministicSmsAnalyzer:
+        code = str(primary_currency or "INR").upper()
+        if code not in ISO_MINOR_UNITS:
+            code = "INR"
+        analyzer = self._analyzer_cache.get(code)
+        if analyzer is None:
+            analyzer = DeterministicSmsAnalyzer(
+                CurrencyContext(code, ("core-en", "india")),
+                analysis_contract=ANALYSIS_CONTRACT_V2,
+            )
+            self._analyzer_cache[code] = analyzer
+        return analyzer
+
+    def _analyze_live(
+        self,
+        source_id: str,
+        body: str,
+        *,
+        is_outgoing: bool | None,
+        primary_currency: str | None,
+    ):
+        analyzer = self._get_analyzer(primary_currency)
+        return analyzer.analyze(
+            body,
+            operation_id=source_id,
+            is_outgoing=is_outgoing,
+            operation_config_hash=analyzer.currency_context.config_hash,
+        )
+
+    def _build_live_suggestions(self, source_id: str, record: dict[str, Any]) -> dict[str, Any]:
+        body = record["source"]["body"]
+        metadata = record.get("source_metadata") or {}
+        stored_analysis = record.get("analysis") or {}
+        analysis = self._analyze_live(
+            source_id,
+            body,
+            is_outgoing=metadata.get("is_outgoing"),
+            primary_currency=stored_analysis.get("primary_currency") or "INR",
+        )
+        amount_items: list[dict[str, Any]] = []
+        direction_items: list[dict[str, Any]] = []
+        account_items: list[dict[str, Any]] = []
+        counterparty_items: list[dict[str, Any]] = []
+
+        for candidate in analysis.candidates:
+            if candidate.explicit_absence or candidate.evidence is None or not candidate.evidence.text:
+                continue
+            try:
+                span = SourceSpan.from_source(
+                    body, candidate.evidence.start_char, candidate.evidence.end_char
+                )
+            except ExtractionValidationError:
+                continue
+            if candidate.kind == CandidateKind.AMOUNT:
+                minor_units = int(candidate.value["minor_units"])
+                currency = str(candidate.value["currency"])
+                amount_items.append(
+                    {
+                        "text": span.text,
+                        "start_scalar": span.start_scalar,
+                        "end_scalar": span.end_scalar,
+                        "amount_value": _format_amount_value(minor_units, currency),
+                        "currency": currency,
+                        "currency_source": str(candidate.value.get("currency_provenance") or ""),
+                        "minor_units": minor_units,
+                    }
+                )
+            elif candidate.kind == CandidateKind.DIRECTION:
+                direction_items.append(
+                    {
+                        "text": span.text,
+                        "start_scalar": span.start_scalar,
+                        "end_scalar": span.end_scalar,
+                        "direction": str(candidate.value["direction"]),
+                    }
+                )
+            elif candidate.kind == CandidateKind.ACCOUNT:
+                raw_identifier = str(candidate.value.get("identifier") or "")
+                account_ref = (
+                    normalize_account_reference(span.text)
+                    or normalize_account_reference(raw_identifier)
+                    or raw_identifier
+                    or span.text
+                )
+                account_items.append(
+                    {
+                        "text": span.text,
+                        "start_scalar": span.start_scalar,
+                        "end_scalar": span.end_scalar,
+                        "account_reference": account_ref,
+                        "kind": str(candidate.value.get("account_type") or ""),
+                    }
+                )
+            elif candidate.kind == CandidateKind.COUNTERPARTY:
+                counterparty_items.append(
+                    {
+                        "text": span.text,
+                        "start_scalar": span.start_scalar,
+                        "end_scalar": span.end_scalar,
+                        "counterparty": str(candidate.value.get("surface") or span.text),
+                    }
+                )
+
+        return {
+            "analysis_contract": ANALYSIS_CONTRACT_V2,
+            "amount": amount_items,
+            "direction": direction_items,
+            "account": account_items,
+            "counterparty": counterparty_items,
+        }
+
+    def _score_analyzer_on_posted_row(
+        self,
+        *,
+        source_id: str,
+        body: str,
+        is_outgoing: bool | None,
+        primary_currency: str | None,
+        event: dict[str, Any],
+        field_stats: dict[str, dict[str, int]],
+    ) -> None:
+        analysis = self._analyze_live(
+            source_id,
+            body,
+            is_outgoing=is_outgoing,
+            primary_currency=primary_currency or "INR",
+        )
+        candidates = [
+            cand
+            for cand in analysis.candidates
+            if not cand.explicit_absence and cand.evidence is not None and cand.evidence.text
+        ]
+
+        field_stats["amount"]["total"] += 1
+        gold_amt_span = event.get("amount_span") or {}
+        gold_currency = str(event.get("currency") or "").upper()
+        gold_minor = _gold_minor_units(str(event.get("amount_value") or ""), gold_currency)
+        amt_cands = [cand for cand in candidates if cand.kind == CandidateKind.AMOUNT]
+        if any(
+            cand.evidence.start_char == gold_amt_span.get("start_scalar")
+            and cand.evidence.end_char == gold_amt_span.get("end_scalar")
+            for cand in amt_cands
+        ):
+            field_stats["amount"]["exact_span_hits"] += 1
+        if gold_minor is not None and any(
+            cand.value.get("minor_units") == gold_minor
+            and cand.value.get("currency") == gold_currency
+            for cand in amt_cands
+        ):
+            field_stats["amount"]["value_hits"] += 1
+
+        field_stats["direction"]["total"] += 1
+        gold_dir_span = event.get("direction_span") or {}
+        gold_dir = str(event.get("direction") or "")
+        dir_cands = [cand for cand in candidates if cand.kind == CandidateKind.DIRECTION]
+        if any(
+            cand.evidence.start_char == gold_dir_span.get("start_scalar")
+            and cand.evidence.end_char == gold_dir_span.get("end_scalar")
+            for cand in dir_cands
+        ):
+            field_stats["direction"]["exact_span_hits"] += 1
+        if any(cand.value.get("direction") == gold_dir for cand in dir_cands):
+            field_stats["direction"]["value_hits"] += 1
+
+        field_stats["account"]["total"] += 1
+        gold_acct_span = event.get("account_span") or {}
+        gold_acct = normalize_account_reference(str(event.get("account_reference") or ""))
+        acct_cands = [cand for cand in candidates if cand.kind == CandidateKind.ACCOUNT]
+        if any(
+            cand.evidence.start_char == gold_acct_span.get("start_scalar")
+            and cand.evidence.end_char == gold_acct_span.get("end_scalar")
+            for cand in acct_cands
+        ):
+            field_stats["account"]["exact_span_hits"] += 1
+        if gold_acct and any(
+            normalize_account_reference(cand.evidence.text) == gold_acct
+            or normalize_account_reference(str(cand.value.get("identifier") or "")) == gold_acct
+            for cand in acct_cands
+        ):
+            field_stats["account"]["value_hits"] += 1
+
+        gold_cp = event.get("counterparty")
+        if gold_cp is not None:
+            field_stats["counterparty"]["total"] += 1
+            gold_cp_span = event.get("counterparty_span")
+            gold_cp_norm = normalize_counterparty(str(gold_cp))
+            cp_cands = [cand for cand in candidates if cand.kind == CandidateKind.COUNTERPARTY]
+            if gold_cp_span is not None and any(
+                cand.evidence.start_char == gold_cp_span.get("start_scalar")
+                and cand.evidence.end_char == gold_cp_span.get("end_scalar")
+                for cand in cp_cands
+            ):
+                field_stats["counterparty"]["exact_span_hits"] += 1
+            if gold_cp_norm and any(
+                normalize_counterparty(str(cand.value.get("surface") or cand.evidence.text))
+                == gold_cp_norm
+                for cand in cp_cands
+            ):
+                field_stats["counterparty"]["value_hits"] += 1
+
+
+def _empty_bucket(decision: str, reason: str) -> dict[str, Any]:
+    label = _PREFILTER_BUCKET_LABELS.get(
+        (decision, reason),
+        reason.replace("_", " ").capitalize(),
+    )
+    return {
+        "decision": decision,
+        "reason": reason,
+        "label": label,
+        "count": 0,
+        "pct": 0.0,
+        "reviewed_count": 0,
+        "submitted_posted": 0,
+        "submitted_none": 0,
+        "submitted_abstain": 0,
+    }
+
+
+def _select_committed_v2_label(entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if not entries:
+        return None
+    adjudicated = [item for item in entries if item.get("status") == "adjudicated"]
+    if adjudicated:
+        selected = max(
+            adjudicated,
+            key=lambda item: (int(item.get("revision", 0)), int(item.get("created_at_epoch_ms", 0))),
+        )
+    else:
+        submitted = [item for item in entries if item.get("status") == "submitted"]
+        if not submitted:
+            return None
+        if len(submitted) == 1:
+            selected = submitted[0]
+        else:
+            semantic_hashes = {
+                object_sha256(_semantic_label(item["canonical_label"]))
+                for item in submitted
+                if item.get("canonical_label") is not None
+            }
+            if len(semantic_hashes) != 1:
+                return None
+            selected = max(
+                submitted,
+                key=lambda item: (int(item.get("revision", 0)), int(item.get("created_at_epoch_ms", 0))),
+            )
+    label = selected.get("canonical_label")
+    if not isinstance(label, dict) or label.get("contract") != V2_CONTRACT:
+        return None
+    return label
+
+
+def _format_amount_value(minor_units: int, currency: str) -> str:
+    scale = ISO_MINOR_UNITS.get(currency, 2)
+    if scale <= 0:
+        return str(minor_units)
+    whole, frac = divmod(minor_units, 10**scale)
+    if frac == 0:
+        return str(whole)
+    frac_str = f"{frac:0{scale}d}".rstrip("0")
+    return f"{whole}.{frac_str}"
+
+
+def _gold_minor_units(amount_value: str, currency: str) -> int | None:
+    if not amount_value or currency not in ISO_MINOR_UNITS:
+        return None
+    try:
+        return parse_money(
+            amount_value,
+            currency=currency,
+            provenance=CurrencyProvenance.EXPLICIT_CODE,
+        ).minor_units
+    except ValueError:
+        return None
 
 
 

@@ -180,6 +180,90 @@ class WorkbenchStore:
             ).fetchall()
         return {row["pool"]: row["row_count"] for row in rows}
 
+    def corpus_row_count(self) -> int:
+        with self.connect() as connection:
+            return int(connection.execute("SELECT COUNT(*) FROM corpus_rows").fetchone()[0])
+
+    def list_segregation_metadata(self) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT source_id, pool, review_state FROM corpus_rows"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_corpus_bodies(self) -> list[dict[str, Any]]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT source_id, pool, review_state, "
+                "json_extract(record_json, '$.source.body') AS body "
+                "FROM corpus_rows"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def revealed_source_ids(self, reviewer_id: str) -> set[str]:
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT source_id FROM reveal_events WHERE reviewer_id = ?",
+                (reviewer_id,),
+            ).fetchall()
+        return {str(row["source_id"]) for row in rows}
+
+    def committed_annotations_by_source(self) -> dict[str, list[dict[str, Any]]]:
+        """Return latest committed annotation per (source_id, reviewer_id) grouped by source_id."""
+
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT
+                    a.source_id,
+                    a.reviewer_id,
+                    a.revision,
+                    a.status,
+                    a.canonical_label_json,
+                    a.created_at_epoch_ms,
+                    c.pool,
+                    json_extract(c.record_json, '$.source.body') AS body,
+                    json_extract(c.record_json, '$.source_metadata.is_outgoing') AS is_outgoing,
+                    json_extract(c.record_json, '$.analysis.primary_currency') AS primary_currency
+                FROM annotation_revisions a
+                JOIN (
+                    SELECT source_id, reviewer_id, MAX(revision) AS revision
+                    FROM annotation_revisions
+                    WHERE status IN ('submitted', 'adjudicated')
+                    GROUP BY source_id, reviewer_id
+                ) latest
+                  ON a.source_id = latest.source_id
+                 AND a.reviewer_id = latest.reviewer_id
+                 AND a.revision = latest.revision
+                JOIN corpus_rows c ON c.source_id = a.source_id
+                ORDER BY a.source_id, a.reviewer_id
+                """
+            ).fetchall()
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in rows:
+            canonical = (
+                json.loads(row["canonical_label_json"])
+                if row["canonical_label_json"] is not None
+                else None
+            )
+            grouped.setdefault(str(row["source_id"]), []).append(
+                {
+                    "source_id": str(row["source_id"]),
+                    "reviewer_id": str(row["reviewer_id"]),
+                    "revision": int(row["revision"]),
+                    "status": str(row["status"]),
+                    "canonical_label": canonical,
+                    "created_at_epoch_ms": int(row["created_at_epoch_ms"]),
+                    "pool": str(row["pool"]),
+                    "body": row["body"],
+                    "is_outgoing": (
+                        bool(row["is_outgoing"]) if row["is_outgoing"] is not None else None
+                    ),
+                    "primary_currency": row["primary_currency"],
+                }
+            )
+        return grouped
+
     def list_rows(
         self,
         *,
