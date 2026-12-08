@@ -200,3 +200,80 @@ def test_analyzer_validation_guards_bare_amounts_and_from_dict_tampering() -> No
     v1_analysis = v1.analyze("INR 20 debited from A/c XX1234.", operation_id="op-v1")
     assert v1_analysis.contract == ANALYSIS_CONTRACT_V1
     assert Analysis.from_dict(v1_analysis.to_dict(), source="INR 20 debited from A/c XX1234.") == v1_analysis
+
+
+def test_analyzer_single_mask_accounts_clean_counterparties_and_asterisk_merchants() -> None:
+    analyzer = DeterministicSmsAnalyzer(
+        CurrencyContext("INR", ("core-en", "india")),
+        analysis_contract=ANALYSIS_CONTRACT_V2,
+    )
+
+    # Single-mask-character account references (A/C *4321, A/c X5678) are detected as account
+    # candidates, bank+account phrases are NOT emitted as counterparty candidates, and trailing
+    # newlines/dates/Ref markers are stripped from counterparty spans.
+    upi_sms = (
+        "Sent Rs.150.00\n"
+        "From SYNTH Bank A/C *4321\n"
+        "To ACME CORP\n"
+        "On 28/11/26\n"
+        "Ref 998877"
+    )
+    upi_analysis = analyzer.analyze(
+        upi_sms,
+        operation_id="op-synth-upi",
+        operation_config_hash=CONFIG_HASH,
+    )
+    accounts = [c for c in upi_analysis.candidates_of(CandidateKind.ACCOUNT) if not c.explicit_absence]
+    assert [c.value for c in accounts] == [{"account_type": "bank_account", "identifier": "*4321"}]
+    assert accounts[0].evidence is not None
+    assert accounts[0].evidence.text == "A/C *4321"
+
+    counterparties = [
+        c for c in upi_analysis.candidates_of(CandidateKind.COUNTERPARTY) if not c.explicit_absence
+    ]
+    assert [c.value for c in counterparties] == [{"surface": "ACME CORP"}]
+    assert counterparties[0].evidence is not None
+    assert counterparties[0].evidence.text == "ACME CORP"
+
+    # Single-line date clauses (YYYY-MM-DD, DD-Mon-YY), RRN, and "by UPI" stop counterparty cleanly.
+    rrn_sms = "A/c X5678 credited with Rs. 110.00 from JOHN DOE RRN 1234567890 on 28-Nov-26"
+    rrn_analysis = analyzer.analyze(
+        rrn_sms,
+        operation_id="op-synth-rrn",
+        operation_config_hash=CONFIG_HASH,
+    )
+    rrn_accounts = [c for c in rrn_analysis.candidates_of(CandidateKind.ACCOUNT) if not c.explicit_absence]
+    assert [c.value for c in rrn_accounts] == [{"account_type": "bank_account", "identifier": "X5678"}]
+    rrn_cps = [
+        c for c in rrn_analysis.candidates_of(CandidateKind.COUNTERPARTY) if not c.explicit_absence
+    ]
+    assert [c.value for c in rrn_cps] == [{"surface": "JOHN DOE"}]
+
+    by_upi_sms = "Rs. 500.00 debited from Card x4321 to DEMO MART by UPI on 2026-11-28 Ref 445566"
+    by_upi_analysis = analyzer.analyze(
+        by_upi_sms,
+        operation_id="op-synth-by-upi",
+        operation_config_hash=CONFIG_HASH,
+    )
+    by_upi_accounts = [
+        c for c in by_upi_analysis.candidates_of(CandidateKind.ACCOUNT) if not c.explicit_absence
+    ]
+    assert [c.value for c in by_upi_accounts] == [{"account_type": "card", "identifier": "x4321"}]
+    by_upi_cps = [
+        c for c in by_upi_analysis.candidates_of(CandidateKind.COUNTERPARTY) if not c.explicit_absence
+    ]
+    assert [c.value for c in by_upi_cps] == [{"surface": "DEMO MART"}]
+
+    # Asterisk inside merchant names like PAY*MERCHANT FOOD is preserved.
+    star_sms = "Txn Rs.250.00 On Card •4321 At PAY*MERCHANT FOOD on 28/11/26"
+    star_analysis = analyzer.analyze(
+        star_sms,
+        operation_id="op-synth-star",
+        operation_config_hash=CONFIG_HASH,
+    )
+    star_accounts = [c for c in star_analysis.candidates_of(CandidateKind.ACCOUNT) if not c.explicit_absence]
+    assert [c.value for c in star_accounts] == [{"account_type": "card", "identifier": "•4321"}]
+    star_cps = [
+        c for c in star_analysis.candidates_of(CandidateKind.COUNTERPARTY) if not c.explicit_absence
+    ]
+    assert [c.value for c in star_cps] == [{"surface": "PAY*MERCHANT FOOD"}]

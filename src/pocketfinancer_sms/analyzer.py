@@ -71,7 +71,7 @@ _ACCOUNT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "bank_account",
         re.compile(
             r"\b(?:a/?c|acct|account)\s*(?:no\.?\s*)?(?:ending\s*(?:in|with)?\s*)?"
-            r"(?P<identifier>(?:[xX*•-]{2,}\s*)?\d{3,8})\b",
+            r"(?P<identifier>(?:[xX*•-]+\s*)?\d{3,8})\b",
             re.IGNORECASE,
         ),
     ),
@@ -79,7 +79,7 @@ _ACCOUNT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "card",
         re.compile(
             r"\b(?:credit\s+|debit\s+)?card\s*(?:ending\s*(?:in|with)?\s*)?"
-            r"(?P<identifier>(?:[xX*•-]{2,}\s*)?\d{3,8})\b",
+            r"(?P<identifier>(?:[xX*•-]+\s*)?\d{3,8})\b",
             re.IGNORECASE,
         ),
     ),
@@ -89,9 +89,19 @@ _ACCOUNT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-_COUNTERPARTY_TOKEN = r"[A-Z0-9](?:[A-Z0-9&._@/-]*[A-Z0-9&_@/-])?"
+_COUNTERPARTY_TOKEN = r"[A-Z0-9](?:[A-Z0-9&._@*/-]*[A-Z0-9&_@*/-])?"
 _COUNTERPARTY_PATTERN = re.compile(
-    rf"\b(?:at|to|from|by)\s+(?P<name>{_COUNTERPARTY_TOKEN}(?:\s+{_COUNTERPARTY_TOKEN}){{0,4}})",
+    rf"\b(?:at|to|from|by)\s+(?P<name>{_COUNTERPARTY_TOKEN}"
+    rf"(?:\s+(?!(?:at|to|from|by)\s){_COUNTERPARTY_TOKEN}){{0,4}})",
+    re.IGNORECASE,
+)
+_COUNTERPARTY_STOP_MARKER = re.compile(
+    r"(?:\s|^)(?:"
+    r"on\s+(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d{2}-\d{2}|"
+    r"\d{1,2}[-\s](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*(?:[-\s]\d{2,4})?)\b|"
+    r"(?:ref(?:\s*(?:no\.?|id|#))?|rrn)\b|"
+    r"by\s+upi\b"
+    r")",
     re.IGNORECASE,
 )
 
@@ -329,9 +339,24 @@ class DeterministicSmsAnalyzer:
         candidates.extend(
             self._direction_candidates(source, structural_view, clauses, analysis_id, cues)
         )
-        candidates.extend(self._account_candidates(source, structural_view, clauses, analysis_id))
+        account_candidates = tuple(
+            self._account_candidates(source, structural_view, clauses, analysis_id)
+        )
+        non_vpa_account_spans = [
+            (candidate.evidence.start_char, candidate.evidence.end_char)
+            for candidate in account_candidates
+            if candidate.evidence is not None
+            and candidate.value.get("account_type") in {"bank_account", "card"}
+        ]
+        candidates.extend(account_candidates)
         candidates.extend(
-            self._counterparty_candidates(source, structural_view, clauses, analysis_id)
+            self._counterparty_candidates(
+                source,
+                structural_view,
+                clauses,
+                analysis_id,
+                non_vpa_account_spans=non_vpa_account_spans,
+            )
         )
         candidates.extend(self._absence_candidates(analysis_id))
 
@@ -564,16 +589,43 @@ class DeterministicSmsAnalyzer:
         structural_view: StructuralView,
         clauses: tuple,
         analysis_id: str,
+        *,
+        non_vpa_account_spans: list[tuple[int, int]] | None = None,
     ) -> Iterable[Candidate]:
-        stop_words = {"your", "the", "a", "an", "account", "card", "bank"}
+        stop_words = {"your", "the", "a", "an", "account", "card", "bank", "a/c", "acct"}
+        account_spans = non_vpa_account_spans or []
         for match in structural_view.finditer(_COUNTERPARTY_PATTERN):
-            normalized_name = match.group("name")
-            words = normalized_name.split()
-            name = source[match.start("name") : match.end("name")]
-            if not name or all(word in stop_words for word in words):
-                continue
             start = match.start("name")
             end = match.end("name")
+            raw_span = source[start:end]
+            newline_index = next(
+                (idx for idx, char in enumerate(raw_span) if char in "\r\n"),
+                None,
+            )
+            if newline_index is not None:
+                raw_span = raw_span[:newline_index]
+            stop_match = _COUNTERPARTY_STOP_MARKER.search(raw_span)
+            if stop_match is not None:
+                raw_span = raw_span[: stop_match.start()]
+            raw_span = raw_span.rstrip()
+            end = start + len(raw_span)
+            if end <= start:
+                continue
+            words = unicodedata.normalize("NFKC", raw_span).casefold().split()
+            if not words or all(word in stop_words for word in words):
+                continue
+            if (
+                raw_span.strip().casefold() == "upi"
+                and source[match.start() : start].strip().casefold() == "by"
+            ):
+                continue
+            if self._overlaps((start, end), account_spans):
+                continue
+            if words[-1] == "bank" and any(
+                acc_start >= end and not source[end:acc_start].strip(" ,:-")
+                for acc_start, _ in account_spans
+            ):
+                continue
             yield self._candidate(
                 source,
                 clauses,
@@ -581,7 +633,7 @@ class DeterministicSmsAnalyzer:
                 CandidateKind.COUNTERPARTY,
                 start,
                 end,
-                {"surface": name},
+                {"surface": raw_span},
             )
 
     def _absence_candidates(self, analysis_id: str) -> Iterable[Candidate]:
