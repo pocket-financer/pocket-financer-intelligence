@@ -69,6 +69,77 @@ def _find_all_occurrences(source: str, text: str) -> list[int]:
         search_from = found + 1
 
 
+def _collapse_whitespace_and_casefold_with_map(
+    source: str,
+) -> tuple[str, list[tuple[int, int]]]:
+    """Collapse internal whitespace runs and casefold per scalar, tracking source bounds."""
+
+    collapsed: list[str] = []
+    span_map: list[tuple[int, int]] = []
+    pending_ws_start: int | None = None
+    for index, char in enumerate(source):
+        if char.isspace():
+            if collapsed and pending_ws_start is None:
+                pending_ws_start = index
+            continue
+        if pending_ws_start is not None:
+            collapsed.append(" ")
+            span_map.append((pending_ws_start, index))
+            pending_ws_start = None
+        for folded_char in char.casefold():
+            collapsed.append(folded_char)
+            span_map.append((index, index + 1))
+    return "".join(collapsed), span_map
+
+
+def _find_flexible_occurrences(source: str, text: str) -> list[tuple[int, int]]:
+    """Find case-insensitive, whitespace-collapsed occurrences mapped to original scalar spans."""
+
+    collapsed_target = " ".join(text.split()).casefold()
+    if not collapsed_target:
+        return []
+    collapsed_source, span_map = _collapse_whitespace_and_casefold_with_map(source)
+    occurrences: list[tuple[int, int]] = []
+    search_from = 0
+    target_len = len(collapsed_target)
+    source_len = len(collapsed_source)
+    while True:
+        found = collapsed_source.find(collapsed_target, search_from)
+        if found == -1:
+            return occurrences
+        match_end = found + target_len
+        splits_scalar = (found > 0 and span_map[found] == span_map[found - 1]) or (
+            match_end < source_len and span_map[match_end - 1] == span_map[match_end]
+        )
+        if not splits_scalar:
+            occurrences.append((span_map[found][0], span_map[match_end - 1][1]))
+        search_from = found + 1
+
+
+def _validate_evidence_shape(value: Any, source: str) -> tuple[int, int, str]:
+    if not isinstance(value, dict) or set(value) != {
+        "start_scalar",
+        "end_scalar",
+        "text",
+    }:
+        raise ExtractionValidationError("extractor_evidence_invalid")
+    start_scalar = value["start_scalar"]
+    end_scalar = value["end_scalar"]
+    text = value["text"]
+    if (
+        isinstance(start_scalar, bool)
+        or isinstance(end_scalar, bool)
+        or not isinstance(start_scalar, int)
+        or not isinstance(end_scalar, int)
+    ):
+        raise ExtractionValidationError("extractor_evidence_out_of_bounds")
+    if not isinstance(text, str) or _has_surrogates(text):
+        raise ExtractionValidationError("extractor_evidence_mismatch")
+    if _has_surrogates(source):
+        raise ExtractionValidationError("extractor_evidence_out_of_bounds")
+    return start_scalar, end_scalar, text
+
+
 @dataclass(frozen=True, slots=True)
 class SourceSpan:
     """A zero-based, half-open Unicode-scalar source selection."""
@@ -96,44 +167,45 @@ class SourceSpan:
     def from_payload(
         cls, value: Any, source: str, *, strict_coordinates: bool = False
     ) -> "SourceSpan":
-        if not isinstance(value, dict) or set(value) != {
-            "start_scalar",
-            "end_scalar",
-            "text",
-        }:
-            raise ExtractionValidationError("extractor_evidence_invalid")
-        start_scalar = value["start_scalar"]
-        end_scalar = value["end_scalar"]
-        text = value["text"]
         if strict_coordinates:
+            if not isinstance(value, dict) or set(value) != {
+                "start_scalar",
+                "end_scalar",
+                "text",
+            }:
+                raise ExtractionValidationError("extractor_evidence_invalid")
+            start_scalar = value["start_scalar"]
+            end_scalar = value["end_scalar"]
+            text = value["text"]
             expected = cls.from_source(source, start_scalar, end_scalar)
             if not isinstance(text, str) or text != expected.text:
                 raise ExtractionValidationError("extractor_evidence_mismatch")
             return expected
-        if (
-            isinstance(start_scalar, bool)
-            or isinstance(end_scalar, bool)
-            or not isinstance(start_scalar, int)
-            or not isinstance(end_scalar, int)
-        ):
-            raise ExtractionValidationError("extractor_evidence_out_of_bounds")
-        if not isinstance(text, str) or not text or _has_surrogates(text):
+        start_scalar, end_scalar, text = _validate_evidence_shape(value, source)
+        if not text:
             raise ExtractionValidationError("extractor_evidence_mismatch")
-        if _has_surrogates(source):
-            raise ExtractionValidationError("extractor_evidence_out_of_bounds")
         if (
             0 <= start_scalar < end_scalar <= len(source)
             and source[start_scalar:end_scalar] == text
         ):
             return cls(start_scalar, end_scalar, text)
         occurrences = _find_all_occurrences(source, text)
-        if not occurrences:
+        if occurrences:
+            if len(occurrences) == 1 or start_scalar < 0:
+                occ_start = occurrences[0]
+            else:
+                occ_start = min(occurrences, key=lambda occ: (abs(occ - start_scalar), occ))
+            return cls(occ_start, occ_start + len(text), text)
+        flex_occurrences = _find_flexible_occurrences(source, text)
+        if not flex_occurrences:
             raise ExtractionValidationError("extractor_evidence_mismatch")
-        if len(occurrences) == 1 or start_scalar < 0:
-            occ_start = occurrences[0]
+        if len(flex_occurrences) == 1 or start_scalar < 0:
+            orig_start, orig_end = flex_occurrences[0]
         else:
-            occ_start = min(occurrences, key=lambda occ: (abs(occ - start_scalar), occ))
-        return cls(occ_start, occ_start + len(text), text)
+            orig_start, orig_end = min(
+                flex_occurrences, key=lambda pair: (abs(pair[0] - start_scalar), pair[0], pair[1])
+            )
+        return cls(orig_start, orig_end, source[orig_start:orig_end])
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -299,11 +371,9 @@ def parse_and_normalize_extraction(
         "direction",
         strict_coordinates=strict_span_coordinates,
     )
-    account_value, account_span = _field(
+    account_value, account_span = _account_field(
         payload["account"],
-        "reference",
         source,
-        "account",
         strict_coordinates=strict_span_coordinates,
     )
     counterparty_value, counterparty_span = _nullable_counterparty(
@@ -455,11 +525,9 @@ def collect_grounded_extractor_fields(
         )
 
     try:
-        account_value, account_span = _field(
+        account_value, account_span = _account_field(
             payload.get("account"),
-            "reference",
             source,
-            "account",
             strict_coordinates=strict_span_coordinates,
         )
     except ExtractionValidationError:
@@ -611,6 +679,64 @@ def _required_string(value: Any, key: str, reason: str) -> str:
     return value[key]
 
 
+def _reconcile_account_span(
+    account_ref: str,
+    start_scalar: int,
+    end_scalar: int,
+    source: str,
+) -> SourceSpan | None:
+    normalized_ref = normalize_account_reference(account_ref)
+    if not normalized_ref:
+        return None
+    try:
+        reconciled = SourceSpan.from_payload(
+            {"start_scalar": start_scalar, "end_scalar": end_scalar, "text": account_ref},
+            source,
+            strict_coordinates=False,
+        )
+    except ExtractionValidationError:
+        return None
+    if normalize_account_reference(reconciled.text) != normalized_ref:
+        return None
+    return reconciled
+
+
+def _account_field(
+    value: Any,
+    source: str,
+    *,
+    strict_coordinates: bool = False,
+) -> tuple[str, SourceSpan]:
+    if not isinstance(value, dict) or set(value) != {"reference", "evidence"}:
+        raise ExtractionValidationError("extractor_account_reference_invalid")
+    account_ref = _required_string(value, "reference", "extractor_account_reference_invalid")
+    if strict_coordinates:
+        return account_ref, SourceSpan.from_payload(
+            value["evidence"], source, strict_coordinates=True
+        )
+    start_scalar, end_scalar, ev_text = _validate_evidence_shape(value["evidence"], source)
+    if not ev_text:
+        reconciled = _reconcile_account_span(account_ref, start_scalar, end_scalar, source)
+        if reconciled is not None:
+            return account_ref, reconciled
+        raise ExtractionValidationError("extractor_evidence_mismatch")
+    try:
+        span = SourceSpan.from_payload(value["evidence"], source, strict_coordinates=False)
+    except ExtractionValidationError as exc:
+        if exc.reason_code == "extractor_evidence_mismatch" and not normalize_account_reference(
+            ev_text
+        ):
+            reconciled = _reconcile_account_span(account_ref, start_scalar, end_scalar, source)
+            if reconciled is not None:
+                return account_ref, reconciled
+        raise
+    if not normalize_account_reference(span.text):
+        reconciled = _reconcile_account_span(account_ref, start_scalar, end_scalar, source)
+        if reconciled is not None:
+            return account_ref, reconciled
+    return account_ref, span
+
+
 def _nullable_counterparty(
     value: Any,
     source: str,
@@ -621,10 +747,47 @@ def _nullable_counterparty(
         return None, None
     if not isinstance(value, dict) or set(value) != {"value", "evidence"}:
         raise ExtractionValidationError("extractor_counterparty_invalid")
-    text = _required_string(value, "value", "extractor_counterparty_invalid")
-    return text, SourceSpan.from_payload(
-        value["evidence"], source, strict_coordinates=strict_coordinates
-    )
+    text = value.get("value")
+    if not isinstance(text, str):
+        raise ExtractionValidationError("extractor_counterparty_invalid")
+    if strict_coordinates:
+        if not text:
+            raise ExtractionValidationError("extractor_counterparty_invalid")
+        return text, SourceSpan.from_payload(
+            value["evidence"], source, strict_coordinates=True
+        )
+    start_scalar, end_scalar, ev_text = _validate_evidence_shape(value["evidence"], source)
+    if not text:
+        return None, None
+    norm_val = normalize_counterparty(text)
+    if not ev_text:
+        raise ExtractionValidationError("extractor_evidence_mismatch")
+    try:
+        span = SourceSpan.from_payload(value["evidence"], source, strict_coordinates=False)
+    except ExtractionValidationError as exc:
+        if (
+            exc.reason_code == "extractor_evidence_mismatch"
+            and norm_val
+            and _find_flexible_occurrences(ev_text, text)
+        ):
+            reconciled = SourceSpan.from_payload(
+                {"start_scalar": start_scalar, "end_scalar": end_scalar, "text": text},
+                source,
+                strict_coordinates=False,
+            )
+            return text, reconciled
+        raise
+    norm_span = normalize_counterparty(span.text)
+    if norm_span and norm_val == norm_span:
+        return text, span
+    if norm_val:
+        rel_matches = _find_flexible_occurrences(span.text, text)
+        if rel_matches:
+            rel_start, rel_end = rel_matches[0]
+            tight_start = span.start_scalar + rel_start
+            tight_end = span.start_scalar + rel_end
+            return text, SourceSpan(tight_start, tight_end, source[tight_start:tight_end])
+    return text, span
 
 
 def _marker_present(normalized: str, marker: str) -> bool:

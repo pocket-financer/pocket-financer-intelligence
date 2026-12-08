@@ -367,8 +367,20 @@ def test_relaxed_span_coordinates_multi_occurrence_nearest_tie_break_and_overlap
 
 
 def test_relaxed_span_coordinates_rejects_hallucinations_empty_bad_types_and_surrogates() -> None:
-    # Hallucinated or case-mismatched text still raises extractor_evidence_mismatch.
-    for bad_text in ("INR 9,999.00", "inr 1,250.00", "", 123, "\ud800"):
+    # Case-insensitive matching resolves in relaxed mode (returning verbatim source slice)
+    # while remaining rejected in strict mode.
+    assert SourceSpan.from_payload(
+        {"start_scalar": 0, "end_scalar": 12, "text": "inr 1,250.00"}, BASE_SOURCE
+    ) == SourceSpan(0, 12, "INR 1,250.00")
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+        SourceSpan.from_payload(
+            {"start_scalar": 0, "end_scalar": 12, "text": "inr 1,250.00"},
+            BASE_SOURCE,
+            strict_coordinates=True,
+        )
+
+    # Hallucinated, empty, whitespace-only, non-string, or surrogate text raises extractor_evidence_mismatch.
+    for bad_text in ("INR 9,999.00", "", "   \n\t ", 123, "\ud800"):
         with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
             SourceSpan.from_payload(
                 {"start_scalar": 0, "end_scalar": 12, "text": bad_text}, BASE_SOURCE
@@ -1432,3 +1444,309 @@ def test_vpa_direction_whitespace_sender_family_and_epoch_guards() -> None:
         assert bad_outcome.reason_codes == ("invalid_input",)
         assert bad_outcome.received_at_epoch_ms == 0
         jsonschema.validate(processing_result_payload(bad_outcome), result_schema)
+
+
+def test_flexible_whitespace_and_casefold_span_resolution_and_strict_mode() -> None:
+    # Multi-line / multi-space / tab source matches collapsed single-space casefolded text
+    # and returns verbatim source[orig_start:orig_end] with exact Unicode scalar indices.
+    source = "💳 Alert:  INR\n  1,250.00\twas   DEBITED\nfrom   A/c   *4321   at   Cafe\n  Mart."
+    payload = {
+        "decision": "posted",
+        "amount": {
+            "value": "1250.00",
+            "currency": "INR",
+            "evidence": {"start_scalar": 0, "end_scalar": 0, "text": "inr 1,250.00"},
+        },
+        "direction": {
+            "value": "debit",
+            "evidence": {"start_scalar": 0, "end_scalar": 0, "text": "  was debited  "},
+        },
+        "account": {
+            "reference": "*4321",
+            "evidence": {"start_scalar": 0, "end_scalar": 0, "text": "a/c *4321"},
+        },
+        "counterparty": {
+            "value": "Cafe Mart",
+            "evidence": {"start_scalar": 0, "end_scalar": 0, "text": "cafe mart"},
+        },
+    }
+    res = parse_and_normalize_extraction(
+        json.dumps(payload),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res.transaction is not None
+    assert res.transaction.amount_span.text == "INR\n  1,250.00"
+    assert source[res.transaction.amount_span.start_scalar : res.transaction.amount_span.end_scalar] == "INR\n  1,250.00"
+    assert res.transaction.direction_span.text == "was   DEBITED"
+    assert res.transaction.account_span.text == "A/c   *4321"
+    assert res.transaction.counterparty_span is not None
+    assert res.transaction.counterparty_span.text == "Cafe\n  Mart"
+    assert res.transaction.counterparty == "cafe mart"
+
+    # Strict mode rejects flexible case/whitespace mismatch (and zero-length offsets).
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_out_of_bounds"):
+        parse_and_normalize_extraction(
+            json.dumps(payload),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+    valid_bound_flex = _posted_dict(source, amount_text="INR\n  1,250.00", amount_value="1250.00", direction_text="was   DEBITED", account_text="A/c   *4321")
+    valid_bound_flex["amount"]["evidence"]["text"] = "inr\n  1,250.00"
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+        parse_and_normalize_extraction(
+            json.dumps(valid_bound_flex),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Multi-occurrence flexible tie-breaking by start_scalar and negative start_scalar.
+    multi_src = "Paid  to   ACME\nMART; ref  acme  mart."
+    assert SourceSpan.from_payload(
+        {"start_scalar": 25, "end_scalar": 35, "text": "acme mart"}, multi_src
+    ) == SourceSpan(27, 37, "acme  mart")
+    assert SourceSpan.from_payload(
+        {"start_scalar": -1, "end_scalar": -1, "text": "acme mart"}, multi_src
+    ) == SourceSpan(11, 20, "ACME\nMART")
+
+    # Casefold expansion (ß -> ss) matches whole scalar and refuses mid-scalar split ("s").
+    ss_src = "Straße 10"
+    assert SourceSpan.from_payload(
+        {"start_scalar": 0, "end_scalar": 0, "text": "strasse"}, ss_src
+    ) == SourceSpan(0, 6, "Straße")
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_mismatch"):
+        SourceSpan.from_payload(
+            {"start_scalar": 0, "end_scalar": 0, "text": "s 10"}, ss_src
+        )
+
+
+def test_account_grounding_reconciliation_non_strict_vs_strict() -> None:
+    source = "Rs.500.00 debited from SYNTH Bank A/C *4321 on 28/11/26."
+
+    # Case 1: account.evidence.text omits digits ("SYNTH Bank A/C") while reference has "*4321".
+    omits_digits = _posted_dict(
+        source,
+        amount_text="Rs.500.00",
+        amount_value="500.00",
+        direction_text="debited",
+        account_text="SYNTH Bank A/C",
+        account_ref="*4321",
+    )
+    res = parse_and_normalize_extraction(
+        json.dumps(omits_digits),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res.transaction is not None
+    assert res.transaction.account_reference == "4321"
+    assert res.transaction.account_span == SourceSpan(38, 43, "*4321")
+    with pytest.raises(ExtractionValidationError, match="extractor_account_reference_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(omits_digits),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Case 2: account.evidence.text is empty "" while reference "*4321" grounds to source.
+    empty_ev = _posted_dict(
+        source,
+        amount_text="Rs.500.00",
+        amount_value="500.00",
+        direction_text="debited",
+        account_text="*4321",
+    )
+    empty_ev["account"]["evidence"] = {"start_scalar": 0, "end_scalar": 0, "text": ""}
+    res_empty = parse_and_normalize_extraction(
+        json.dumps(empty_ev),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res_empty.transaction is not None
+    assert res_empty.transaction.account_reference == "4321"
+    assert res_empty.transaction.account_span == SourceSpan(38, 43, "*4321")
+    with pytest.raises(ExtractionValidationError, match="extractor_evidence_out_of_bounds"):
+        parse_and_normalize_extraction(
+            json.dumps(empty_ev),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Case 3: account.evidence.text is empty "" with VPA reference matching case-insensitively.
+    vpa_src = "INR 200.00 credited to VPA User.Name@SynthBank."
+    vpa_payload = _posted_dict(
+        vpa_src,
+        amount_text="INR 200.00",
+        amount_value="200.00",
+        direction_text="credited",
+        direction_value="credit",
+        account_text="User.Name@SynthBank",
+        account_ref="user.name@synthbank",
+    )
+    vpa_payload["account"]["evidence"] = {"start_scalar": 0, "end_scalar": 0, "text": ""}
+    res_vpa = parse_and_normalize_extraction(
+        json.dumps(vpa_payload),
+        vpa_src,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res_vpa.transaction is not None
+    assert res_vpa.transaction.account_reference == "user.name@synthbank"
+    assert res_vpa.transaction.account_span == SourceSpan(27, 46, "User.Name@SynthBank")
+
+    # Case 4: account.evidence.text has contradictory digits -> never overridden.
+    contradict = _posted_dict(
+        "INR 500.00 debited from XX1234 and XX9999.",
+        amount_text="INR 500.00",
+        amount_value="500.00",
+        direction_text="debited",
+        account_text="XX1234",
+        account_ref="XX9999",
+    )
+    with pytest.raises(ExtractionValidationError, match="extractor_account_reference_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(contradict),
+            "INR 500.00 debited from XX1234 and XX9999.",
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+
+    # Case 5: collect_grounded_extractor_fields also reconciles account span when another field fails.
+    partial_omits = dict(omits_digits)
+    partial_omits["direction"] = {
+        "value": "debit",
+        "evidence": {"start_scalar": 23, "end_scalar": 27, "text": "from"},
+    }
+    fields = collect_grounded_extractor_fields(
+        json.dumps(partial_omits),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    by_field = {item.field: item for item in fields}
+    assert by_field["account"].validation_state == "valid"
+    assert by_field["account"].source_span == SourceSpan(38, 43, "*4321")
+    assert by_field["account"].normalized_value == "4321"
+
+
+def test_counterparty_grounding_reconciliation_non_strict_vs_strict() -> None:
+    source = "Sent Rs.250.00\nFrom SYNTH Bank A/C *4321\nTo ACME  CORP\nOn 28/11/26\nRef 998877"
+
+    # Case 1: counterparty.value non-empty while evidence.text has extra trailing context.
+    trailing = _posted_dict(
+        source,
+        amount_text="Rs.250.00",
+        amount_value="250.00",
+        direction_text="Sent",
+        account_text="*4321",
+        counterparty={
+            "value": "acme corp",
+            "evidence": _span(source, "ACME  CORP\nOn 28/11/26\nRef"),
+        },
+    )
+    res = parse_and_normalize_extraction(
+        json.dumps(trailing),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res.transaction is not None
+    assert res.transaction.counterparty == "acme corp"
+    assert res.transaction.counterparty_span == SourceSpan(44, 54, "ACME  CORP")
+    with pytest.raises(ExtractionValidationError, match="extractor_counterparty_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(trailing),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Case 2: counterparty.value is "" with non-empty evidence.text -> absent (None) in non-strict.
+    empty_val = _posted_dict(
+        source,
+        amount_text="Rs.250.00",
+        amount_value="250.00",
+        direction_text="Sent",
+        account_text="*4321",
+        counterparty={
+            "value": "",
+            "evidence": _span(source, "On 28/11/26"),
+        },
+    )
+    res_absent = parse_and_normalize_extraction(
+        json.dumps(empty_val),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert res_absent.transaction is not None
+    assert res_absent.transaction.counterparty is None
+    assert res_absent.transaction.counterparty_span is None
+    with pytest.raises(ExtractionValidationError, match="extractor_counterparty_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(empty_val),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+            strict_span_coordinates=True,
+        )
+
+    # Case 3: counterparty.value does NOT match inside evidence.text -> rejected.
+    mismatch_cp = _posted_dict(
+        source,
+        amount_text="Rs.250.00",
+        amount_value="250.00",
+        direction_text="Sent",
+        account_text="*4321",
+        counterparty={
+            "value": "OTHER SHOP",
+            "evidence": _span(source, "ACME  CORP\nOn 28/11/26"),
+        },
+    )
+    with pytest.raises(ExtractionValidationError, match="extractor_counterparty_invalid"):
+        parse_and_normalize_extraction(
+            json.dumps(mismatch_cp),
+            source,
+            primary_currency="INR",
+            enabled_profile_ids=("core-en", "india"),
+        )
+
+    # Case 4: collect_grounded_extractor_fields preserves tightened span & omits empty-value counterparty.
+    partial_trailing = dict(trailing)
+    partial_trailing["direction"] = {
+        "value": "debit",
+        "evidence": _span(source, "From"),
+    }
+    fields = collect_grounded_extractor_fields(
+        json.dumps(partial_trailing),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    by_field = {item.field: item for item in fields}
+    assert by_field["counterparty"].validation_state == "valid"
+    assert by_field["counterparty"].source_span == SourceSpan(44, 54, "ACME  CORP")
+
+    partial_empty = dict(empty_val)
+    partial_empty["direction"] = {
+        "value": "debit",
+        "evidence": _span(source, "From"),
+    }
+    fields_empty = collect_grounded_extractor_fields(
+        json.dumps(partial_empty),
+        source,
+        primary_currency="INR",
+        enabled_profile_ids=("core-en", "india"),
+    )
+    assert {item.field for item in fields_empty} == {"amount", "direction", "account"}
