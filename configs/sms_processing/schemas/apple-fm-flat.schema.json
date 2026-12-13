@@ -1,5 +1,6 @@
 {
-  "title": "PocketFinancer Apple FM SMS extractor flat guided output",
+  "$id": "pocketfinancer.apple-fm-flat/2",
+  "title": "PocketFinancer Apple FM alert extractor flat guided output V2",
   "description": "Flat guided extraction matching apple-fm-flat.schema.json.",
   "type": "object",
   "additionalProperties": false,
@@ -48,19 +49,19 @@
     },
     "accountReference": {
       "type": "string",
-      "description": "Account or VPA reference for posted, or empty string."
+      "description": "Account, card suffix, VPA, or [App Name] reference for posted, or empty string if omitted."
     },
     "accountStart": {
       "type": "integer",
-      "description": "Zero-based Unicode scalar start of account evidence, or 0."
+      "description": "Zero-based Unicode scalar start of account evidence, or 0 if omitted."
     },
     "accountEnd": {
       "type": "integer",
-      "description": "Exclusive Unicode scalar end of account evidence, or 0."
+      "description": "Exclusive Unicode scalar end of account evidence, or 0 if omitted."
     },
     "accountText": {
       "type": "string",
-      "description": "Exact verbatim account evidence text, or empty string."
+      "description": "Exact verbatim account evidence text, or empty string if omitted."
     },
     "counterpartyValue": {
       "type": "string",

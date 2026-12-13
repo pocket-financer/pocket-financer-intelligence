@@ -1,8 +1,9 @@
-"""Pure, deterministic, strictly fail-open SMS prefilter (sms-prefilter/1).
+"""Pure, deterministic, strictly fail-open alert prefilter (pocketfinancer.alert-prefilter/2).
 
 No storage, network, model runtime, or sender dependency: takes only an immutable
-SMS body and excludes unambiguously non-transactional messages before inference.
-Any uncertainty or completed-transaction cue always passes through to the SLM.
+SMS or canonical notification body and excludes unambiguously non-transactional
+messages before inference. Any uncertainty or completed-transaction cue always
+passes through to the SLM.
 """
 
 from __future__ import annotations
@@ -12,11 +13,28 @@ from dataclasses import dataclass
 from typing import Literal
 
 
-POLICY_ID = "sms-prefilter/1"
+POLICY_ID = "pocketfinancer.alert-prefilter/2"
 
 _FLAGS = re.IGNORECASE | re.DOTALL
 
 _HAS_DIGIT = re.compile(r"\d")
+
+_LEADING_APP_HEADER = re.compile(r"^\[[^\]\r\n]{1,64}\][ \t]*\r?\n+")
+
+_OS_SENSITIVE_REDACTED = re.compile(
+    r"^(?:sensitive\s+(?:notification\s+)?content\s+hidden|"
+    r"notification\s+content\s+hidden|"
+    r"contents?\s+hidden)"
+    r"(?:\s*\(\d+\s+(?:messages?|notifications?)\))?\.?$",
+    _FLAGS,
+)
+
+_NOTIFICATION_GROUP_SUMMARY = re.compile(
+    r"^(?:you\s+have\s+)?\d{1,4}\s+(?:new\s+|unread\s+)?"
+    r"(?:notifications?|messages?|alerts?|emails?|updates?)"
+    r"(?:\s+from\s+\d+\s+(?:chats?|conversations?|senders?))?\.?$",
+    _FLAGS,
+)
 
 # Future/conditional/negated clauses (for example, "Once approved, money will
 # be debited") must not count as completed movement inside the guard.
@@ -29,7 +47,16 @@ _FUTURE_OR_CONDITIONAL = re.compile(
     _FLAGS,
 )
 
-_INR_MARKER = r"(?:(?<![a-z])(?:rs\.?|inr)(?![a-z])|₹)"
+_ISO_CODES = (
+    r"aed|aud|brl|cad|chf|cny|czk|dkk|eur|gbp|hkd|huf|idr|ils|inr|jpy|krw|"
+    r"mxn|myr|nok|nzd|php|pln|ron|sar|sek|sgd|thb|try|twd|usd|vnd|zar"
+)
+_CURRENCY_MARKER = (
+    rf"(?:(?<![a-z])(?:rs\.?|{_ISO_CODES})(?![a-z])|"
+    r"(?<![a-z])(?:s|a|au|c|ca|hk|nz|r|nt)?\$|"
+    r"(?<![a-z])(?:fr\.?|rm|kr)(?=\s*\d)|"
+    r"₹|€|£|¥|₪|₩|₱|฿|₺|₫|zł)"
+)
 
 # Never exclude via OTP, collect-request, or telecom rules if a completed
 # movement phrase appears (for example, "Rs. 500 without OTP/PIN at MERCHANT").
@@ -39,9 +66,9 @@ _COMPLETED_GUARD = re.compile(
     r"paid|charged|purchased|"
     r"autopaid|auto-?debited|money\s+transfer|"
     r"has\s+been\s+received|received\s+towards|without\s+otp)\b|"
-    rf"\b(?:sent|txn)\s+{_INR_MARKER}|"
-    rf"\bpayment\s+of\s+{_INR_MARKER}.*\b(?:successful|received)\b|"
-    rf"\btransaction\s+of\s+{_INR_MARKER}.*\bsuccessful\b"
+    rf"\b(?:sent|txn)\s+{_CURRENCY_MARKER}|"
+    rf"\bpayment\s+of\s+{_CURRENCY_MARKER}.*\b(?:successful|received|completed)\b|"
+    rf"\btransaction\s+of\s+{_CURRENCY_MARKER}.*\b(?:successful|completed)\b"
     r")",
     _FLAGS,
 )
@@ -63,7 +90,9 @@ _DEBIT_COMPLETED = re.compile(
 
 _COLLECT_OR_MANDATE_REQUEST = re.compile(
     r"(?:"
-    rf"\bhas\s+requested\s+(?:{_INR_MARKER}|\bmoney\b)|"
+    rf"\bhas\s+requested\s+(?:{_CURRENCY_MARKER}|\bmoney\b)|"
+    rf"\brequested\s+(?:{_CURRENCY_MARKER}\s*[\d.,]+|[\d.,]+\s*{_CURRENCY_MARKER})\s+from\s+you\b|"
+    rf"\bpayment\s+request\s+(?:of|for)\s+{_CURRENCY_MARKER}|"
     r"\bonce\s+approved,?\s*(?:money|the\s+amount)\s+will\s+be\s+debited\b|"
     r"\bon\s+approving\s+the\s+request\b|"
     r"\bupi[- ]mandate\s+request\b|"
@@ -120,13 +149,17 @@ _BROKERAGE_EOD_REPORT = re.compile(
 
 _FINANCIAL_CUE = re.compile(
     r"(?:"
-    r"(?<![a-z])(?:rs\.?|inr|usd|eur|gbp|aed|sgd|aud|cad|jpy|chf)(?![a-z])|"
-    r"\brupees?\b|₹|\$|€|£|¥|"
-    r"\b(?:bank|a/c|acct|account|card|upi|vpa|neft|imps|rtgs|wallet|"
-    r"paytm|phonepe|gpay|simpl|slice|onecard|cred|apay|amazon\s*pay|"
+    rf"(?<![a-z])(?:rs\.?|{_ISO_CODES})(?![a-z])|"
+    r"(?<![a-z])(?:rm|fr\.)(?=\s*\d)|"
+    r"(?<![a-z])kr(?=\s*\d)|"
+    r"\brupees?\b|₹|\$|€|£|¥|₪|₩|₱|฿|₺|₫|zł|"
+    r"\b(?:bank|a/c|acct|account|card|visa|mastercard|amex|discover|rupay|"
+    r"upi|vpa|neft|imps|rtgs|nach|sepa|ach|wire|wallet|"
+    r"paytm|phonepe|gpay|google\s*pay|apple\s*pay|samsung\s*(?:pay|wallet)|"
+    r"monzo|revolut|wise|venmo|zelle|cash\s*app|paypal|simpl|slice|onecard|cred|apay|amazon\s*pay|"
     r"debited|credited|spent|paid|charged|purchase|purchased|deducted|withdrawn|deposited|transferred|"
     r"received|refund|reversed|txn|transaction|payment|bill|emi|mandate|"
-    r"autopay|balance|salary|dividend|sip|redemption|payout)\b"
+    r"autopay|balance|salary|dividend|sip|redemption|payout|top[- ]?up)\b"
     r")",
     _FLAGS,
 )
@@ -138,15 +171,36 @@ class PrefilterResult:
     reason: str
 
 
+def _payload_without_app_header(body: str) -> str:
+    stripped = body.strip()
+    without_header = _LEADING_APP_HEADER.sub("", stripped, count=1).strip()
+    return without_header
+
+
 def prefilter(body: str) -> PrefilterResult:
-    """Classify an immutable SMS body; ``pass`` means send to the local SLM."""
+    """Classify an immutable alert body; ``pass`` means send to the local SLM."""
     if not body or not body.strip():
         return PrefilterResult("exclude", "empty")
+
+    payload = _payload_without_app_header(body)
+    payload_lines = [line.strip() for line in payload.splitlines() if line.strip()]
+    if any(_OS_SENSITIVE_REDACTED.fullmatch(line) for line in payload_lines) and not _COMPLETED_GUARD.search(
+        _FUTURE_OR_CONDITIONAL.sub(" ", payload)
+    ):
+        return PrefilterResult("exclude", "os_sensitive_redacted")
+
     if not _HAS_DIGIT.search(body):
         return PrefilterResult("exclude", "no_digits")
 
     sanitized = _FUTURE_OR_CONDITIONAL.sub(" ", body)
     has_completed = bool(_COMPLETED_GUARD.search(sanitized))
+
+    if not has_completed and (
+        _NOTIFICATION_GROUP_SUMMARY.fullmatch(payload)
+        or (len(payload_lines) >= 2 and _NOTIFICATION_GROUP_SUMMARY.fullmatch(payload_lines[-1]) and not _CURRENCY_MARKER_PRESENT(payload))
+    ):
+        return PrefilterResult("exclude", "notification_group_summary")
+
     if _GAMING_PROMO.search(body) and (
         not has_completed
         or (_GAMING_SPAM_CUE.search(body) and not _DEBIT_COMPLETED.search(sanitized))
@@ -163,3 +217,10 @@ def prefilter(body: str) -> PrefilterResult:
     if not _FINANCIAL_CUE.search(body):
         return PrefilterResult("exclude", "no_financial_cue")
     return PrefilterResult("pass", "eligible")
+
+
+_CURRENCY_MARKER_RE = re.compile(_CURRENCY_MARKER, _FLAGS)
+
+
+def _CURRENCY_MARKER_PRESENT(text: str) -> bool:
+    return bool(_CURRENCY_MARKER_RE.search(text))

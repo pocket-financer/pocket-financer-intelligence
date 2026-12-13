@@ -13,11 +13,31 @@ from .provenance import object_sha256
 from .types import TimestampProvenance
 
 
-PIPELINE_CONTRACT = "pocketfinancer.sms-pipeline/1"
-PERSISTENCE_POLICY_CONTRACT = "pocketfinancer.persistence-policy/1"
-EXTRACTOR_GRAMMAR_VERSION = "pocketfinancer.extractor-grammar/1"
-ANALYZER_BEHAVIOR_VERSION = "pocketfinancer.structural-sms-analyzer/2"
-APPLE_PROMPT_VERSION = "pocketfinancer.apple-fm-extractor-prompt/1"
+PIPELINE_CONTRACT = "pocketfinancer.alert-pipeline/2"
+LEGACY_PIPELINE_CONTRACT = "pocketfinancer.sms-pipeline/1"
+PERSISTENCE_POLICY_CONTRACT = "pocketfinancer.persistence-policy/2"
+EXTRACTOR_GRAMMAR_VERSION = "pocketfinancer.extractor-grammar/2"
+ANALYZER_BEHAVIOR_VERSION = "pocketfinancer.structural-alert-analyzer/3"
+APPLE_PROMPT_VERSION = "pocketfinancer.apple-fm-extractor-prompt/2"
+
+SUPPORTED_PIPELINE_CONTRACTS = frozenset({LEGACY_PIPELINE_CONTRACT, PIPELINE_CONTRACT})
+SUPPORTED_PERSISTENCE_POLICY_CONTRACTS = frozenset(
+    {"pocketfinancer.persistence-policy/1", PERSISTENCE_POLICY_CONTRACT}
+)
+SUPPORTED_EXTRACTOR_PROMPTS = frozenset(
+    {
+        "pocketfinancer.extractor-prompt/1",
+        EXTRACTOR_PROMPT,
+        "pocketfinancer.apple-fm-extractor-prompt/1",
+        APPLE_PROMPT_VERSION,
+    }
+)
+SUPPORTED_GRAMMAR_VERSIONS = frozenset(
+    {"pocketfinancer.extractor-grammar/1", EXTRACTOR_GRAMMAR_VERSION}
+)
+SUPPORTED_ANALYZER_BEHAVIORS = frozenset(
+    {"pocketfinancer.structural-sms-analyzer/2", ANALYZER_BEHAVIOR_VERSION}
+)
 
 
 class ProcessingTrigger(StrEnum):
@@ -109,9 +129,9 @@ class ExtractorRuntimeConfig:
         ):
             raise ValueError("extractor runtime provenance is incomplete")
         if (
-            self.prompt_version not in {EXTRACTOR_PROMPT, APPLE_PROMPT_VERSION}
+            self.prompt_version not in SUPPORTED_EXTRACTOR_PROMPTS
             or self.validation_profile != EXTRACTOR_VALIDATION_PROFILE
-            or self.grammar_version != EXTRACTOR_GRAMMAR_VERSION
+            or self.grammar_version not in SUPPORTED_GRAMMAR_VERSIONS
             or self.generation_mode != "DIRECT_NON_THINKING"
             or self.decoding != "greedy"
             or self.answer_token_limit != 512
@@ -188,9 +208,15 @@ class ProcessingConfigSnapshot:
             or self.created_at_epoch_ms < self.admission_epoch_ms
         ):
             raise ValueError("configuration timestamps are invalid")
-        if self.release_id != PIPELINE_CONTRACT or not _is_sha256(self.release_manifest_sha256):
+        if (
+            self.release_id not in SUPPORTED_PIPELINE_CONTRACTS
+            or not _is_sha256(self.release_manifest_sha256)
+        ):
             raise ValueError("configuration release provenance is invalid")
-        if self.analyzer_behavior_version != ANALYZER_BEHAVIOR_VERSION or not self.unicode_behavior_version:
+        if (
+            self.analyzer_behavior_version not in SUPPORTED_ANALYZER_BEHAVIORS
+            or not self.unicode_behavior_version
+        ):
             raise ValueError("configuration analyzer provenance is incomplete")
         if not _is_sha256(self.currency_asset_sha256):
             raise ValueError("configuration currency hash is invalid")
@@ -209,11 +235,11 @@ class ProcessingConfigSnapshot:
             raise ValueError("extractor receipt timestamp provenance is unsupported")
         if not self.timezone_id:
             raise ValueError("configuration timezone is missing")
-        if self.persistence_policy_version != PERSISTENCE_POLICY_CONTRACT:
+        if self.persistence_policy_version not in SUPPORTED_PERSISTENCE_POLICY_CONTRACTS:
             raise ValueError("persistence policy contract is unsupported")
         if self.rollout_mode != RolloutMode.AUTOMATIC:
             raise ValueError("pipeline operations require automatic routing")
-        if self.contract != PIPELINE_CONTRACT:
+        if self.contract not in SUPPORTED_PIPELINE_CONTRACTS:
             raise ValueError("configuration contract is unsupported")
 
     def payload(self) -> dict[str, Any]:

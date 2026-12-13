@@ -1,15 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.sms-extractor-input/1",
-  "title": "PocketFinancer Direct SMS Extractor Input",
+  "$id": "pocketfinancer.alert-extractor-input/2",
+  "title": "PocketFinancer Direct Alert Extractor Input V2",
   "type": "object",
   "additionalProperties": false,
-  "required": ["contract", "output_contract", "message", "sender_family", "primary_currency", "enabled_profile_ids", "advisory_evidence", "output_rules"],
+  "required": [
+    "contract",
+    "output_contract",
+    "message",
+    "sender_family",
+    "source_channel",
+    "source_app_id",
+    "source_app_display_name",
+    "primary_currency",
+    "enabled_profile_ids",
+    "advisory_evidence",
+    "output_rules"
+  ],
   "properties": {
-    "contract": {"const": "pocketfinancer.sms-extractor-input/1"},
-    "output_contract": {"const": "pocketfinancer.sms-extractor/1"},
+    "contract": {"const": "pocketfinancer.alert-extractor-input/2"},
+    "output_contract": {"const": "pocketfinancer.alert-extractor/2"},
     "message": {"type": "string", "minLength": 1},
     "sender_family": {"type": "string", "minLength": 1},
+    "source_channel": {"enum": ["sms", "app_notification", "email_notification"]},
+    "source_app_id": {"type": ["string", "null"], "minLength": 1},
+    "source_app_display_name": {"type": ["string", "null"], "minLength": 1},
     "primary_currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
     "enabled_profile_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "advisory_evidence": {"type": "array", "items": {"$ref": "#/$defs/advisory_evidence"}},
@@ -68,7 +83,9 @@
             }
           ]
         },
-        "analyzer_version": {"const": "pocketfinancer.sms-analysis/2"}
+        "analyzer_version": {
+          "enum": ["pocketfinancer.sms-analysis/2", "pocketfinancer.alert-analysis/3"]
+        }
       }
     }
   }

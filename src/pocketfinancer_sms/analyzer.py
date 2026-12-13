@@ -7,6 +7,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .currency import (
@@ -37,12 +38,16 @@ from .types import (
 
 ANALYSIS_CONTRACT_V1 = "pocketfinancer.sms-analysis/1"
 ANALYSIS_CONTRACT_V2 = "pocketfinancer.sms-analysis/2"
+ANALYSIS_CONTRACT_V3 = "pocketfinancer.alert-analysis/3"
 # Backward-compatible name used by historical corpus code and tests.
 ANALYSIS_CONTRACT = ANALYSIS_CONTRACT_V1
 ANALYZER_BEHAVIOR_V2 = "pocketfinancer.structural-sms-analyzer/2"
+ANALYZER_BEHAVIOR_V3 = "pocketfinancer.structural-alert-analyzer/3"
 
 _WESTERN_INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
 _LAKH_INTEGER = r"(?:\d{1,3}(?:,\d{2})+,\d{3})"
+_EU_DOT_GROUP_COMMA_DEC = r"(?:\d{1,3}(?:\.\d{3})+,\d{1,3})"
+_SPACE_GROUP_NUM = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,3})?)"
 _BARE_AMOUNT_CONTEXT = re.compile(
     r"\b(?:amount|amt|payment|purchase|transfer|txn|transaction|paid|spent|received|"
     r"withdrawn|deposited|refunded|debited|credited|charged)\b",
@@ -80,6 +85,15 @@ _ACCOUNT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"\b(?:credit\s+|debit\s+)?card\s*(?:ending\s*(?:in|with)?\s*)?"
             r"(?P<identifier>(?:[xX*•-]+\s*)?\d{3,8})\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "card",
+        re.compile(
+            r"\b(?:visa|mastercard|mc|amex|american\s+express|discover|rupay|maestro)"
+            r"(?:\s+card)?(?:\s+ending\s*(?:in|with)?)?\s*"
+            r"(?P<identifier>[xX*•-]{2,}\s*\d{3,8})\b",
             re.IGNORECASE,
         ),
     ),
@@ -220,7 +234,11 @@ class DeterministicSmsAnalyzer:
         *,
         analysis_contract: str = ANALYSIS_CONTRACT_V1,
     ) -> None:
-        if analysis_contract not in {ANALYSIS_CONTRACT_V1, ANALYSIS_CONTRACT_V2}:
+        if analysis_contract not in {
+            ANALYSIS_CONTRACT_V1,
+            ANALYSIS_CONTRACT_V2,
+            ANALYSIS_CONTRACT_V3,
+        }:
             raise ValueError("analysis contract is unsupported")
         self.currency_context = currency_context
         self.analysis_contract = analysis_contract
@@ -231,11 +249,16 @@ class DeterministicSmsAnalyzer:
         self.number_expression = self._number_expression()
         self.explicit_code_amount_pattern = re.compile(
             rf"(?<![A-Z])(?P<currency>[A-Z]{{3}})\s*[:.-]?\s*"
-            rf"(?P<number>{self.number_expression})(?![\d,])",
+            rf"(?P<number>{self.number_expression})(?![\w,]|\.\d|,\d)",
+            re.IGNORECASE,
+        )
+        self.postfix_code_amount_pattern = re.compile(
+            rf"(?<![\w,])(?P<number>{self.number_expression})\s*"
+            rf"(?P<currency>[A-Z]{{3}})(?![A-Za-z])",
             re.IGNORECASE,
         )
         self.bare_number_pattern = re.compile(
-            rf"(?<![\w,])(?P<number>{self.number_expression})(?![\w,])"
+            rf"(?<![\w,])(?P<number>{self.number_expression})(?![\w,]|\.\d|,\d)"
         )
 
     def analyze(
@@ -254,7 +277,7 @@ class DeterministicSmsAnalyzer:
             input_valid = False
         if not operation_id:
             raise ValueError("operation_id is required to scope candidate IDs")
-        if self.analysis_contract == ANALYSIS_CONTRACT_V2:
+        if self.analysis_contract in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3}:
             if not _is_sha256(operation_config_hash):
                 raise ValueError("analysis /2 requires an operation configuration hash")
             if not isinstance(source_timestamp_provenance, TimestampProvenance):
@@ -277,10 +300,16 @@ class DeterministicSmsAnalyzer:
                 f"{operation_id}\0{source_fingerprint}\0{self.currency_context.config_hash}"
             )
             config_hash = self.currency_context.config_hash
-        else:
+        elif self.analysis_contract == ANALYSIS_CONTRACT_V2:
             analysis_identity = (
                 f"{operation_id}\0{source_fingerprint}\0{operation_config_hash}\0"
                 f"{ANALYZER_BEHAVIOR_V2}"
+            )
+            config_hash = operation_config_hash
+        else:
+            analysis_identity = (
+                f"{operation_id}\0{source_fingerprint}\0{operation_config_hash}\0"
+                f"{ANALYZER_BEHAVIOR_V3}"
             )
             config_hash = operation_config_hash
         analysis_id = hashlib.sha256(analysis_identity.encode()).hexdigest()[:24]
@@ -290,14 +319,26 @@ class DeterministicSmsAnalyzer:
         cues: list[Cue] = []
 
         cue_patterns = dict(_CUE_PATTERNS)
-        if self.analysis_contract == ANALYSIS_CONTRACT_V2:
+        if self.analysis_contract in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3}:
             cue_patterns.update(_V2_CUE_PATTERNS)
         for kind, (reason_code, pattern) in cue_patterns.items():
             for match in structural_view.finditer(pattern):
                 cues.append(self._cue(source, clauses, analysis_id, kind, reason_code, match))
 
+        explicit_currency_spans = [
+            match.span()
+            for code_pattern in (self.explicit_code_amount_pattern, self.postfix_code_amount_pattern)
+            for match in structural_view.finditer(code_pattern)
+            if match.group("currency").upper() in ISO_4217_CURRENT_CODES
+        ]
+        for _currency, _marker, pattern in self._marker_patterns():
+            explicit_currency_spans.extend(
+                match.span() for match in structural_view.finditer(pattern)
+            )
         for pattern in self._ambiguous_marker_patterns():
             for match in structural_view.finditer(pattern):
+                if self._overlaps(match.span(), explicit_currency_spans):
+                    continue
                 cues.append(
                     self._cue(
                         source,
@@ -308,19 +349,20 @@ class DeterministicSmsAnalyzer:
                         match,
                     )
                 )
-        for match in structural_view.finditer(self.explicit_code_amount_pattern):
-            code = match.group("currency").upper()
-            if code in ISO_4217_CURRENT_CODES and code not in ISO_MINOR_UNITS:
-                cues.append(
-                    self._cue(
-                        source,
-                        clauses,
-                        analysis_id,
-                        "currency_unsupported",
-                        "unsupported_currency_code",
-                        match,
+        for code_pattern in (self.explicit_code_amount_pattern, self.postfix_code_amount_pattern):
+            for match in structural_view.finditer(code_pattern):
+                code = match.group("currency").upper()
+                if code in ISO_4217_CURRENT_CODES and code not in ISO_MINOR_UNITS:
+                    cues.append(
+                        self._cue(
+                            source,
+                            clauses,
+                            analysis_id,
+                            "currency_unsupported",
+                            "unsupported_currency_code",
+                            match,
+                        )
                     )
-                )
 
         for profile in self.profiles:
             for rail, terms in profile.rails.items():
@@ -362,7 +404,8 @@ class DeterministicSmsAnalyzer:
 
         candidates = self._deduplicate_candidates(
             candidates,
-            reject_duplicates=self.analysis_contract == ANALYSIS_CONTRACT_V2,
+            reject_duplicates=self.analysis_contract
+            in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3},
         )
         cues = self._deduplicate_cues(cues)
         reason_codes = self._aggregate_reason_codes(candidates, cues, input_valid, is_outgoing)
@@ -383,10 +426,15 @@ class DeterministicSmsAnalyzer:
                 }
             ),
         }
-        if self.analysis_contract == ANALYSIS_CONTRACT_V2:
+        if self.analysis_contract in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3}:
+            behavior_version = (
+                ANALYZER_BEHAVIOR_V3
+                if self.analysis_contract == ANALYSIS_CONTRACT_V3
+                else ANALYZER_BEHAVIOR_V2
+            )
             metadata.update(
                 {
-                    "analyzer_behavior_version": ANALYZER_BEHAVIOR_V2,
+                    "analyzer_behavior_version": behavior_version,
                     "currency_context_hash": self.currency_context.config_hash,
                     "unicode_behavior": {
                         "normalization": "per_code_point_nfkc_casefold",
@@ -405,6 +453,11 @@ class DeterministicSmsAnalyzer:
                         cues,
                     ),
                 }
+            )
+        if self.analysis_contract == ANALYSIS_CONTRACT_V3:
+            metadata["reference_ids"] = _extract_reference_ids(source, structural_view)
+            metadata["embedded_timestamps"] = _extract_embedded_timestamps(
+                source, structural_view
             )
         return Analysis(
             contract=self.analysis_contract,
@@ -430,30 +483,37 @@ class DeterministicSmsAnalyzer:
         analysis_id: str,
     ) -> Iterable[Candidate]:
         covered: list[tuple[int, int]] = []
-        for match in structural_view.finditer(self.explicit_code_amount_pattern):
-            covered.append(match.span())
-            code = match.group("currency").upper()
-            try:
-                money = parse_money(
-                    match.group("number"),
-                    currency=code,
-                    provenance=CurrencyProvenance.EXPLICIT_CODE,
+        for code_pattern in (self.explicit_code_amount_pattern, self.postfix_code_amount_pattern):
+            for match in structural_view.finditer(code_pattern):
+                if self._overlaps(match.span(), covered):
+                    continue
+                code = match.group("currency").upper()
+                if code not in ISO_MINOR_UNITS:
+                    if code in ISO_4217_CURRENT_CODES:
+                        covered.append(match.span())
+                    continue
+                try:
+                    money = parse_money(
+                        match.group("number"),
+                        currency=code,
+                        provenance=CurrencyProvenance.EXPLICIT_CODE,
+                    )
+                except ValueError:
+                    continue
+                covered.append(match.span())
+                yield self._candidate(
+                    source,
+                    clauses,
+                    analysis_id,
+                    CandidateKind.AMOUNT,
+                    match.start(),
+                    match.end(),
+                    {
+                        "minor_units": money.minor_units,
+                        "currency": money.currency,
+                        "currency_provenance": money.provenance.value,
+                    },
                 )
-            except ValueError:
-                continue
-            yield self._candidate(
-                source,
-                clauses,
-                analysis_id,
-                CandidateKind.AMOUNT,
-                match.start(),
-                match.end(),
-                {
-                    "minor_units": money.minor_units,
-                    "currency": money.currency,
-                    "currency_provenance": money.provenance.value,
-                },
-            )
 
         marker_patterns = self._marker_patterns()
         for currency, marker, pattern in marker_patterns:
@@ -543,7 +603,7 @@ class DeterministicSmsAnalyzer:
         }
         for direction, pattern in _DIRECTION_PATTERNS:
             for match in structural_view.finditer(pattern):
-                if self.analysis_contract == ANALYSIS_CONTRACT_V2:
+                if self.analysis_contract in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3}:
                     clause_id = clause_for_span(clauses, match.start(), match.end())
                     blocked = clause_id in blocked_clauses
                 else:
@@ -651,6 +711,7 @@ class DeterministicSmsAnalyzer:
 
     def _marker_patterns(self) -> Iterable[tuple[str, str, re.Pattern[str]]]:
         seen: set[tuple[str, str]] = set()
+        entries: list[tuple[str, str]] = []
         for profile in self.profiles:
             for currency, markers in profile.explicit_markers.items():
                 for marker in markers:
@@ -658,13 +719,23 @@ class DeterministicSmsAnalyzer:
                     if key in seen or marker.casefold() == currency.casefold():
                         continue
                     seen.add(key)
-                    escaped = re.escape(marker)
-                    pattern = re.compile(
-                        rf"(?<!\w)(?:{escaped})\s*[:.-]?\s*"
-                        rf"(?P<number>{self.number_expression})(?![\d,])",
-                        re.IGNORECASE,
-                    )
-                    yield currency, marker, pattern
+                    entries.append((currency, marker))
+        # Longest marker first ensures regional prefixes (S$, AU$, NT$, Fr.) match before short substrings.
+        entries.sort(key=lambda item: len(item[1]), reverse=True)
+        for currency, marker in entries:
+            escaped = re.escape(marker)
+            prefix_pattern = re.compile(
+                rf"(?<![^\W\d_])(?:{escaped})\s*[:.-]?\s*"
+                rf"(?P<number>{self.number_expression})(?![\w,]|\.\d|,\d)",
+                re.IGNORECASE,
+            )
+            yield currency, marker, prefix_pattern
+            postfix_pattern = re.compile(
+                rf"(?<![\w,])(?P<number>{self.number_expression})\s*"
+                rf"(?:{escaped})(?![^\W\d_])",
+                re.IGNORECASE,
+            )
+            yield currency, marker, postfix_pattern
 
     def _ambiguous_marker_patterns(self) -> Iterable[re.Pattern[str]]:
         seen: set[str] = set()
@@ -676,20 +747,31 @@ class DeterministicSmsAnalyzer:
                 seen.add(key)
                 yield re.compile(
                     rf"(?<!\w)(?:{re.escape(marker)})\s*[:.-]?\s*"
-                    rf"(?P<number>{self.number_expression})(?![\d,])",
+                    rf"(?P<number>{self.number_expression})(?![\w,]|\.\d|,\d)",
                     re.IGNORECASE,
                 )
+                if marker == "kr":
+                    yield re.compile(
+                        rf"(?<![\w,])(?P<number>{self.number_expression})\s*"
+                        rf"(?:{re.escape(marker)})(?![^\W\d_])",
+                        re.IGNORECASE,
+                    )
 
     def _number_expression(self) -> str:
         styles = {style for profile in self.profiles for style in profile.grouping_styles}
-        unsupported = styles - {"western", "lakh"}
+        unsupported = styles - {"western", "lakh", "european_comma_decimal"}
         if unsupported or "western" not in styles:
             raise ValueError("analyzer profile has unsupported numeric grouping")
-        integer_patterns = []
+        patterns = []
+        if "european_comma_decimal" in styles:
+            patterns.append(_EU_DOT_GROUP_COMMA_DEC)
+            patterns.append(_SPACE_GROUP_NUM)
         if "lakh" in styles:
-            integer_patterns.append(_LAKH_INTEGER)
-        integer_patterns.append(_WESTERN_INTEGER)
-        return rf"(?:{'|'.join(integer_patterns)})(?:\.\d{{1,3}})?"
+            patterns.append(rf"{_LAKH_INTEGER}(?:\.\d{{1,3}})?")
+        patterns.append(rf"{_WESTERN_INTEGER}(?:\.\d{{1,3}})?")
+        if "european_comma_decimal" in styles:
+            patterns.append(r"\d+(?:,\d{1,2})?")
+        return rf"(?:{'|'.join(patterns)})"
 
     def _candidate(
         self,
@@ -842,6 +924,263 @@ class DeterministicSmsAnalyzer:
             }
             for clause in clauses
         ]
+
+
+_LABELED_REF_PATTERN = re.compile(
+    r"\b(?P<label>upi\s*ref(?:\s*no\.?)?|utr(?:\s*no\.?)?|rrn|"
+    r"imps\s*ref(?:\s*no\.?)?|neft\s*ref(?:\s*no\.?)?|"
+    r"txn\s*(?:id|no\.?|ref)|transaction\s*(?:id|ref|no\.?)|"
+    r"ref(?:erence)?(?:\s*(?:no\.?|id|#))?)"
+    r"\s*(?::|#|-|\bis\b)?\s*(?P<value>[A-Z0-9]{6,32})\b",
+    re.IGNORECASE,
+)
+_SLASH_UTR_PATTERN = re.compile(
+    r"\b(?:upi|imps)\s*[/:]\s*(?P<value>\d{12})\b",
+    re.IGNORECASE,
+)
+
+_MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+_ISO_DATETIME_RE = re.compile(
+    r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})[T ]"
+    r"(?P<H>\d{2}):(?P<M>\d{2})(?::(?P<S>\d{2}))?"
+    r"(?P<tz>Z|[+-]\d{2}:?\d{2})?\b"
+)
+_DMY_DATETIME_RE = re.compile(
+    r"\b(?P<d>\d{1,2})[/-](?P<m>\d{1,2})[/-](?P<y>\d{2,4})"
+    r"(?:,?\s+|\s+at\s+)"
+    r"(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2}))?"
+    r"(?:\s*(?P<ampm>am|pm))?\b",
+    re.IGNORECASE,
+)
+_DMONY_DATETIME_RE = re.compile(
+    r"\b(?P<d>\d{1,2})[-\s](?P<mon>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"[-\s](?P<y>\d{2,4})(?:,?\s+|\s+at\s+)"
+    r"(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2}))?(?:\s*(?P<ampm>am|pm))?\b",
+    re.IGNORECASE,
+)
+_MONDY_DATETIME_RE = re.compile(
+    r"\b(?P<mon>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"\s+(?P<d>\d{1,2}),\s*(?P<y>\d{4})(?:,?\s+|\s+at\s+)"
+    r"(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2}))?(?:\s*(?P<ampm>am|pm))?\b",
+    re.IGNORECASE,
+)
+_TIME_ONLY_AT_RE = re.compile(
+    r"(?:\b(?:at|time)\s*[: ]?|@\s*)(?P<time>(?P<H>\d{1,2}):(?P<M>\d{2})(?::(?P<S>\d{2}))?(?:\s*(?P<ampm>am|pm))?)\b",
+    re.IGNORECASE,
+)
+_TIME_ONLY_HMS_RE = re.compile(
+    r"\b(?P<H>\d{1,2}):(?P<M>\d{2}):(?P<S>\d{2})(?:\s*(?P<ampm>am|pm))?\b",
+    re.IGNORECASE,
+)
+_DATE_ONLY_ISO_RE = re.compile(r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})\b")
+_DATE_ONLY_DMY_RE = re.compile(r"\b(?P<d>\d{1,2})[/-](?P<m>\d{1,2})[/-](?P<y>\d{2,4})\b")
+_DATE_ONLY_DMONY_RE = re.compile(
+    r"\b(?P<d>\d{1,2})[-\s](?P<mon>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
+    r"jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"[-\s](?P<y>\d{2,4})\b",
+    re.IGNORECASE,
+)
+
+
+def _evidence_dict(source: str, start: int, end: int) -> dict[str, Any]:
+    span = EvidenceSpan.from_source(source, start, end)
+    return {
+        "start_char": span.start_char,
+        "end_char": span.end_char,
+        "start_utf8": span.start_utf8,
+        "end_utf8": span.end_utf8,
+        "text": span.text,
+    }
+
+
+def _extract_reference_ids(source: str, structural_view: StructuralView) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    seen_spans: set[tuple[int, int, str]] = set()
+    for match in structural_view.finditer(_LABELED_REF_PATTERN):
+        val_start = match.start("value")
+        val_end = match.end("value")
+        raw_value = source[val_start:val_end]
+        if not any(ch.isdigit() for ch in raw_value):
+            continue
+        label = match.group("label").casefold()
+        normalized_value = raw_value.upper()
+        if len(normalized_value) == 12 and normalized_value.isdigit():
+            ref_type = "utr_12d"
+        elif "rrn" in label:
+            ref_type = "rrn"
+        elif "txn" in label or "transaction" in label:
+            ref_type = "txn_id"
+        else:
+            ref_type = "ref_no"
+        key = (val_start, val_end, normalized_value)
+        if key not in seen_spans:
+            seen_spans.add(key)
+            items.append(
+                {
+                    "ref_type": ref_type,
+                    "value": normalized_value,
+                    "evidence": _evidence_dict(source, val_start, val_end),
+                }
+            )
+    for match in structural_view.finditer(_SLASH_UTR_PATTERN):
+        val_start = match.start("value")
+        val_end = match.end("value")
+        raw_value = source[val_start:val_end]
+        key = (val_start, val_end, raw_value)
+        if key not in seen_spans:
+            seen_spans.add(key)
+            items.append(
+                {
+                    "ref_type": "utr_12d",
+                    "value": raw_value,
+                    "evidence": _evidence_dict(source, val_start, val_end),
+                }
+            )
+    items.sort(key=lambda item: (item["evidence"]["start_char"], item["evidence"]["end_char"]))
+    return items
+
+
+def _normalize_year(year_str: str) -> int:
+    year = int(year_str)
+    if len(year_str) == 2:
+        return 2000 + year if year < 70 else 1900 + year
+    return year
+
+
+def _normalize_hour(hour: int, ampm: str | None) -> int:
+    if ampm is None:
+        return hour
+    marker = ampm.casefold()
+    if not 1 <= hour <= 12:
+        raise ValueError("12-hour clock out of range")
+    if marker == "am":
+        return 0 if hour == 12 else hour
+    return 12 if hour == 12 else hour + 12
+
+
+def _parse_tz_offset(tz_text: str | None) -> timezone:
+    if not tz_text or tz_text.upper() == "Z":
+        return timezone.utc
+    compact = tz_text.replace(":", "")
+    sign = 1 if compact[0] == "+" else -1
+    hours = int(compact[1:3])
+    minutes = int(compact[3:5])
+    return timezone(sign * timedelta(hours=hours, minutes=minutes))
+
+
+def _extract_embedded_timestamps(
+    source: str, structural_view: StructuralView
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    covered: list[tuple[int, int]] = []
+
+    def _add(start: int, end: int, normalized_iso: str, epoch_ms: int | None, precision: str) -> None:
+        if any(start < other_end and end > other_start for other_start, other_end in covered):
+            return
+        covered.append((start, end))
+        results.append(
+            {
+                "raw_text": source[start:end],
+                "normalized_iso": normalized_iso,
+                "epoch_ms": epoch_ms,
+                "precision": precision,
+                "evidence": _evidence_dict(source, start, end),
+            }
+        )
+
+    for match in structural_view.finditer(_ISO_DATETIME_RE):
+        try:
+            tz = _parse_tz_offset(match.group("tz"))
+            dt = datetime(
+                int(match.group("y")),
+                int(match.group("m")),
+                int(match.group("d")),
+                int(match.group("H")),
+                int(match.group("M")),
+                int(match.group("S") or 0),
+                tzinfo=tz,
+            )
+        except ValueError:
+            continue
+        _add(match.start(), match.end(), dt.isoformat(), int(dt.timestamp() * 1000), "datetime")
+
+    for pattern in (_DMY_DATETIME_RE, _DMONY_DATETIME_RE, _MONDY_DATETIME_RE):
+        for match in structural_view.finditer(pattern):
+            try:
+                year = _normalize_year(match.group("y"))
+                month = (
+                    _MONTH_MAP[match.group("mon").casefold()]
+                    if "mon" in match.match.groupdict()
+                    else int(match.group("m"))
+                )
+                day = int(match.group("d"))
+                hour = _normalize_hour(int(match.group("H")), match.group("ampm"))
+                minute = int(match.group("M"))
+                second = int(match.group("S") or 0)
+                dt = datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            _add(match.start(), match.end(), dt.isoformat(), int(dt.timestamp() * 1000), "datetime")
+
+    for match in structural_view.finditer(_TIME_ONLY_AT_RE):
+        try:
+            hour = _normalize_hour(int(match.group("H")), match.group("ampm"))
+            minute = int(match.group("M"))
+            second = int(match.group("S") or 0)
+            if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+                continue
+        except ValueError:
+            continue
+        _add(
+            match.start("time"),
+            match.end("time"),
+            f"{hour:02d}:{minute:02d}:{second:02d}",
+            None,
+            "time_only",
+        )
+
+    for match in structural_view.finditer(_TIME_ONLY_HMS_RE):
+        try:
+            hour = _normalize_hour(int(match.group("H")), match.group("ampm"))
+            minute = int(match.group("M"))
+            second = int(match.group("S"))
+            if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+                continue
+        except ValueError:
+            continue
+        _add(
+            match.start(),
+            match.end(),
+            f"{hour:02d}:{minute:02d}:{second:02d}",
+            None,
+            "time_only",
+        )
+
+    for pattern in (_DATE_ONLY_ISO_RE, _DATE_ONLY_DMY_RE, _DATE_ONLY_DMONY_RE):
+        for match in structural_view.finditer(pattern):
+            try:
+                year = _normalize_year(match.group("y"))
+                month = (
+                    _MONTH_MAP[match.group("mon").casefold()]
+                    if "mon" in match.match.groupdict()
+                    else int(match.group("m"))
+                )
+                day = int(match.group("d"))
+                dt = datetime(year, month, day, tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            _add(match.start(), match.end(), dt.date().isoformat(), None, "date_only")
+
+    results.sort(key=lambda item: (item["evidence"]["start_char"], item["evidence"]["end_char"]))
+    return results
 
 
 def _is_sha256(value: str | None) -> bool:

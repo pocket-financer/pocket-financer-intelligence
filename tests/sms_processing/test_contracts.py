@@ -12,7 +12,7 @@ import jsonschema
 import pytest
 
 from pocketfinancer_sms.account_resolution import AccountCatalogEntry
-from pocketfinancer_sms.analyzer import ANALYSIS_CONTRACT_V2, DeterministicSmsAnalyzer
+from pocketfinancer_sms.analyzer import ANALYSIS_CONTRACT_V3, DeterministicSmsAnalyzer
 from pocketfinancer_sms.configuration import (
     PIPELINE_CONTRACT,
     AssetBinding,
@@ -67,7 +67,7 @@ def _schema(name: str) -> dict:
 def _analyzer() -> DeterministicSmsAnalyzer:
     return DeterministicSmsAnalyzer(
         CurrencyContext("INR", ("core-en", "india")),
-        analysis_contract=ANALYSIS_CONTRACT_V2,
+        analysis_contract=ANALYSIS_CONTRACT_V3,
     )
 
 
@@ -91,6 +91,7 @@ def test_release_manifest_validates_against_schema_assets_and_hashes() -> None:
         "grammars/sms-extractor.gbnf",
         "schemas/apple-fm-flat.schema.json",
         "profiles/persistence-policy.json",
+        "profiles/app-catalog.json",
     } <= paths
     for artifact in manifest["artifacts"]:
         target = SMS_CONFIGS / artifact["path"]
@@ -105,9 +106,9 @@ def test_profiles_currency_asset_and_reason_codes_match_python_runtime() -> None
     assert validation_profile["contract"] == "pocketfinancer.extractor-validation-profile/1"
     assert validation_profile["span_coordinates"]["strict_coordinates_default"] is False
     account_profile = _json(PROFILES / "account-resolution.json")
-    assert account_profile["contract"] == "pocketfinancer.account-resolution-profile/1"
+    assert account_profile["contract"] == "pocketfinancer.account-resolution-profile/2"
     persistence_policy = _json(PROFILES / "persistence-policy.json")
-    assert persistence_policy["contract"] == "pocketfinancer.persistence-policy/1"
+    assert persistence_policy["contract"] == "pocketfinancer.persistence-policy/2"
     assert persistence_policy["duplicate_window_ms"] == 300_000
     assert persistence_policy["retain_rejected_body"] is False
 
@@ -212,7 +213,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -252,7 +253,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -292,7 +293,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -314,7 +315,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
             grammar_sha256=None,
             grammar_enabled=False,
             wire_transport=WireTransport.APPLE_FM_GUIDED_FLAT,
-            prompt_version="pocketfinancer.apple-fm-extractor-prompt/1",
+            prompt_version="pocketfinancer.apple-fm-extractor-prompt/2",
             validation_profile_sha256="8" * 64,
         ),
         rollout_mode=RolloutMode.AUTOMATIC,

@@ -1,10 +1,10 @@
 {
   "contract": "pocketfinancer.contract-release-manifest/1",
-  "release_id": "pocketfinancer.sms-pipeline/1",
+  "release_id": "pocketfinancer.alert-pipeline/2",
   "duplicate_window_ms": 300000,
   "routing_policy": {
-    "policy_contract": "pocketfinancer.persistence-policy/1",
-    "processing_config_contract": "pocketfinancer.sms-pipeline/1",
+    "policy_contract": "pocketfinancer.persistence-policy/2",
+    "processing_config_contract": "pocketfinancer.alert-pipeline/2",
     "review_contract": "pocketfinancer.review-case/2",
     "processing_result_contract": "pocketfinancer.processing-result/3",
     "complete_posted": "transactions",
@@ -28,28 +28,33 @@
   "artifacts": [
     {
       "path": "grammars/sms-extractor.gbnf",
-      "contract": "pocketfinancer.extractor-grammar/1",
-      "sha256": "11672e2b7ce54dff57ea061572f8c0bfa37c12b066b4d0aa4f13756afce0507d"
+      "contract": "pocketfinancer.extractor-grammar/2",
+      "sha256": "ea57b32f71d75bd5ae0def1f6b5d71532a93c5614cc780dacbbf90f93de3181d"
     },
     {
       "path": "profiles/account-resolution.json",
-      "contract": "pocketfinancer.account-resolution-profile/1",
-      "sha256": "a1e0f1ccba9ea377e30ba22f79d219dc0b598a9d5c0135e20f05d16008367687"
+      "contract": "pocketfinancer.account-resolution-profile/2",
+      "sha256": "775303f365c2a03fb94ef67b541116852937110fd8421acb846f01d3962863e6"
+    },
+    {
+      "path": "profiles/app-catalog.json",
+      "contract": "pocketfinancer.app-catalog/1",
+      "sha256": "24ba4027e5b00edda63a22048cec757f2c48c6f91d79e0add9055e6a219dc88a"
     },
     {
       "path": "profiles/core-en.json",
       "contract": "pocketfinancer.analyzer-profile/1",
-      "sha256": "c9f7b95ce70528d4b564458e320a8788fdf2076ffb55d1d80e80687c48d48b52"
+      "sha256": "29a4b6f5dd6e98797b6e1bb48a3aadb9e91fe59f7444c3d994c5468c72260c1e"
     },
     {
       "path": "profiles/currency.json",
       "contract": "pocketfinancer.supported-currencies/1",
-      "sha256": "cb5d991a5ade283f6b2406e4427a2fd1bf5468f67ab6f573f6eb97b4c5919c78"
+      "sha256": "94fa159566f49ba8eb61e3c76b5a325b75b32bac73a866988d26e64b15741ac1"
     },
     {
       "path": "profiles/extractor-validation.json",
       "contract": "pocketfinancer.extractor-validation-profile/1",
-      "sha256": "06583181b1102803ae489efa8cd65529409670607bd532043142b388b45229f9"
+      "sha256": "dcb681af9dd9a5dad478c64c752a392a7dafb5992cac435d075d4d8e6f2e45f3"
     },
     {
       "path": "profiles/india.json",
@@ -58,38 +63,38 @@
     },
     {
       "path": "profiles/persistence-policy.json",
-      "contract": "pocketfinancer.persistence-policy/1",
-      "sha256": "8dd1415ad1d238112aec5a9b25d2c0a52ac9280bc9307133c9c9df28129ace5f"
+      "contract": "pocketfinancer.persistence-policy/2",
+      "sha256": "8ba6f01e0277147d5873d9f9fa80c07f0b690a85986cb56e4847e62f33bcd745"
     },
     {
       "path": "profiles/reason-codes.json",
       "contract": "pocketfinancer.reason-code-registry/1",
-      "sha256": "27b1b8692db08491775e3b331a63d7a8dc1b81e42622e789284e4b121e66aaab"
+      "sha256": "11698aef623017f2f67b10bd2bc0f9bb4015082e8d2a53b35654de3637757f97"
     },
     {
       "path": "prompts/apple-fm-sms-extractor.txt",
-      "contract": "pocketfinancer.apple-fm-extractor-prompt/1",
-      "sha256": "1eeff8d9af045410fa41abb27ef11aa80feb622475781c21bd6dc4aedce4e747"
+      "contract": "pocketfinancer.apple-fm-extractor-prompt/2",
+      "sha256": "431d8d4ecd0a4d6c09ebb4321a6f46e4134a5a9e62dac193efab07f029c0ba9f"
     },
     {
       "path": "prompts/sms-extractor.txt",
-      "contract": "pocketfinancer.extractor-prompt/1",
-      "sha256": "2903d1b1a31327f7980322d4825820723af6fc1964b6b95f395cc9f258ae4dbc"
+      "contract": "pocketfinancer.extractor-prompt/2",
+      "sha256": "f061ea0198d8eddcb3863d7a4b0bb659c7a6c66f7124b1b1165acf8fd189403f"
     },
     {
       "path": "schemas/apple-fm-flat.schema.json",
-      "contract": "pocketfinancer.apple-fm-flat/1",
-      "sha256": "6c3dc821f9728a56ee4e9c2768a35e8c59523316d73539747db25cdde4dab981"
+      "contract": "pocketfinancer.apple-fm-flat/2",
+      "sha256": "1149b4ab386270c763d03e16ad778243650141eaa0c846f07c3004da3cab13c8"
     },
     {
       "path": "schemas/processing-config.schema.json",
       "contract": "pocketfinancer.processing-config/1",
-      "sha256": "ef8b8293b1d13d2992498ab023d642d0a1e35f0da9a6e0542fa722d5a7e2da79"
+      "sha256": "41fb2cd79f3a86554a684df78f0e91095760e638518eb24fdb623e9dc9d73d90"
     },
     {
       "path": "schemas/processing-result.schema.json",
       "contract": "pocketfinancer.processing-result/3",
-      "sha256": "0768bcb68dbae58e25d726467b108f6ba1f06267e1efbbc0fe37bff1b5dbf369"
+      "sha256": "f6496ff69548a47ab5114ef0fb7264f45ba045c73c9203ed683e42cb206e2dd8"
     },
     {
       "path": "schemas/processing-trace.schema.json",
@@ -99,22 +104,22 @@
     {
       "path": "schemas/review-case.schema.json",
       "contract": "pocketfinancer.review-case/2",
-      "sha256": "50f65a5ef03155d764b33e2f645d4fd3447015b240768d5567f53f504308de88"
+      "sha256": "01cb40d1cf1efd49055d57f3937e967761f2f04a9a0c16294b6abbc50b59f1b1"
     },
     {
       "path": "schemas/sms-analysis.schema.json",
-      "contract": "pocketfinancer.sms-analysis/2",
-      "sha256": "359b32c0ea9055aec2aaa2ab475dbc3e1316113f260cd4c5b8af48c6258c1ffe"
+      "contract": "pocketfinancer.alert-analysis/3",
+      "sha256": "a31a8152e4b62154b79a476f495bdb651d415762b336803589c8620f7712feab"
     },
     {
       "path": "schemas/sms-extractor-input.schema.json",
-      "contract": "pocketfinancer.sms-extractor-input/1",
-      "sha256": "ad0d4addff4b201fdaa7dc6265db3bff0f378dad2dea91b2309605d6fdbc8cc4"
+      "contract": "pocketfinancer.alert-extractor-input/2",
+      "sha256": "f8c9d8fc61dd5328ea2bfada00001343ba19bd6e04b7cc60e4cdc4ccd67f7eef"
     },
     {
       "path": "schemas/sms-extractor.schema.json",
-      "contract": "pocketfinancer.sms-extractor/1",
-      "sha256": "4e7b2b05c26f85e27c28c482f5323c5278aeb76cfbf5d8e3e382d24db4458267"
+      "contract": "pocketfinancer.alert-extractor/2",
+      "sha256": "0de300bc425c57ab972b04acc956b5309afa818e1cf4fda32f7948834eae0bb1"
     },
     {
       "path": "schemas/user-feedback.schema.json",

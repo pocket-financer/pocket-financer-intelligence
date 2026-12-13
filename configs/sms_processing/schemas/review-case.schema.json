@@ -64,7 +64,7 @@
             }
           ]
         },
-        "analyzer_version": {"const": "pocketfinancer.sms-analysis/2"}
+        "analyzer_version": {"enum": ["pocketfinancer.sms-analysis/2", "pocketfinancer.alert-analysis/3"]}
       }
     },
     "field_evidence": {
@@ -145,13 +145,13 @@
       "properties": {
         "money": {"type": "object", "additionalProperties": false, "required": ["minor_units", "currency"], "properties": {"minor_units": {"type": "integer", "minimum": 1}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$"}}},
         "direction": {"enum": ["debit", "credit"]},
-        "account_reference": {"type": "string", "minLength": 1},
+        "account_reference": {"type": ["string", "null"], "minLength": 1},
         "counterparty": {"type": ["string", "null"], "minLength": 1},
         "evidence": {
           "type": "object",
           "additionalProperties": false,
           "required": ["amount", "direction", "account", "counterparty"],
-          "properties": {"amount": {"$ref": "#/$defs/source_span"}, "direction": {"$ref": "#/$defs/source_span"}, "account": {"$ref": "#/$defs/source_span"}, "counterparty": {"oneOf": [{"$ref": "#/$defs/source_span"}, {"type": "null"}]}}
+          "properties": {"amount": {"$ref": "#/$defs/source_span"}, "direction": {"$ref": "#/$defs/source_span"}, "account": {"oneOf": [{"$ref": "#/$defs/source_span"}, {"type": "null"}]}, "counterparty": {"oneOf": [{"$ref": "#/$defs/source_span"}, {"type": "null"}]}}
         }
       }
     },
@@ -165,7 +165,7 @@
         "account_id": {"type": ["string", "null"], "minLength": 1},
         "normalized_reference": {"type": ["string", "null"], "minLength": 1},
         "matched_alias_hash": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
-        "provenance": {"const": "pocketfinancer.account-resolution-profile/1"}
+        "provenance": {"enum": ["pocketfinancer.account-resolution-profile/1", "pocketfinancer.account-resolution-profile/2"]}
       }
     }
   }

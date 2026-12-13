@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException, InvalidOperation, localcontext
 
@@ -15,14 +16,37 @@ MAX_SIGNED_64 = (1 << 63) - 1
 ISO_MINOR_UNITS: dict[str, int] = {
     "AED": 2,
     "AUD": 2,
+    "BRL": 2,
     "CAD": 2,
     "CHF": 2,
+    "CNY": 2,
+    "CZK": 2,
+    "DKK": 2,
     "EUR": 2,
     "GBP": 2,
+    "HKD": 2,
+    "HUF": 2,
+    "IDR": 2,
+    "ILS": 2,
     "INR": 2,
     "JPY": 0,
+    "KRW": 0,
+    "MXN": 2,
+    "MYR": 2,
+    "NOK": 2,
+    "NZD": 2,
+    "PHP": 2,
+    "PLN": 2,
+    "RON": 2,
+    "SAR": 2,
+    "SEK": 2,
     "SGD": 2,
+    "THB": 2,
+    "TRY": 2,
+    "TWD": 2,
     "USD": 2,
+    "VND": 0,
+    "ZAR": 2,
 }
 
 # ISO 4217 List One current currencies and funds, checked against the official
@@ -42,6 +66,12 @@ ISO_4217_CURRENT_CODES = frozenset(
     XSU XTS XUA XXX YER ZAR ZMW ZWG
     """.split()
 )
+
+_EU_DOT_GROUP_COMMA_DEC = re.compile(r"^\d{1,3}(?:\.\d{3})+,\d+$")
+_COMMA_GROUP_DOT_DEC = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})+,\d{3})\.\d+$")
+_COMMA_GROUP_INT = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:,\d{2})+,\d{3})$")
+_COMMA_DECIMAL = re.compile(r"^\d+,\d{1,2}$")
+_SPACE_GROUPED = re.compile(r"^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +113,30 @@ class ParsedMoney:
     provenance: CurrencyProvenance
 
 
+def normalize_money_number_text(number_text: str) -> str:
+    """Normalize dot-decimal, lakh/western comma grouping, and European comma-decimal text."""
+    stripped = number_text.strip()
+    if not stripped:
+        raise ValueError("amount is not valid decimal money")
+    if any(ws in stripped for ws in (" ", "\u00a0", "\u202f")):
+        if not _SPACE_GROUPED.fullmatch(stripped):
+            raise ValueError("amount is not valid decimal money")
+        stripped = stripped.replace(" ", "").replace("\u00a0", "").replace("\u202f", "")
+    if "," in stripped and "." in stripped:
+        if _EU_DOT_GROUP_COMMA_DEC.fullmatch(stripped):
+            return stripped.replace(".", "").replace(",", ".")
+        if _COMMA_GROUP_DOT_DEC.fullmatch(stripped):
+            return stripped.replace(",", "")
+        raise ValueError("amount is not valid decimal money")
+    if "," in stripped:
+        if _COMMA_GROUP_INT.fullmatch(stripped):
+            return stripped.replace(",", "")
+        if _COMMA_DECIMAL.fullmatch(stripped):
+            return stripped.replace(",", ".")
+        raise ValueError("amount is not valid decimal money")
+    return stripped
+
+
 def parse_money(
     number_text: str,
     *,
@@ -92,7 +146,7 @@ def parse_money(
     currency = currency.upper()
     if currency not in ISO_MINOR_UNITS:
         raise ValueError("amount currency is unsupported")
-    normalized = number_text.replace(",", "").replace(" ", "")
+    normalized = normalize_money_number_text(number_text)
     try:
         value = Decimal(normalized)
     except InvalidOperation as exc:

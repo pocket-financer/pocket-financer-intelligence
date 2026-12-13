@@ -50,7 +50,7 @@
           }
         },
         "direction": {"enum": ["debit", "credit"]},
-        "account_reference": {"type": "string", "minLength": 1},
+        "account_reference": {"type": ["string", "null"], "minLength": 1},
         "counterparty": {"type": ["string", "null"], "minLength": 1},
         "evidence": {
           "type": "object",
@@ -59,7 +59,7 @@
           "properties": {
             "amount": {"$ref": "#/$defs/source_span"},
             "direction": {"$ref": "#/$defs/source_span"},
-            "account": {"$ref": "#/$defs/source_span"},
+            "account": {"oneOf": [{"$ref": "#/$defs/source_span"}, {"type": "null"}]},
             "counterparty": {"oneOf": [{"$ref": "#/$defs/source_span"}, {"type": "null"}]}
           }
         }
@@ -85,7 +85,12 @@
         "account_id": {"type": ["string", "null"], "minLength": 1},
         "normalized_reference": {"type": ["string", "null"], "minLength": 1},
         "matched_alias_hash": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
-        "provenance": {"const": "pocketfinancer.account-resolution-profile/1"}
+        "provenance": {
+          "enum": [
+            "pocketfinancer.account-resolution-profile/1",
+            "pocketfinancer.account-resolution-profile/2"
+          ]
+        }
       }
     },
     "duplicate_assessment": {

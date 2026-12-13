@@ -15,18 +15,33 @@ from .profiles import resolve_profiles
 from .types import Analysis, Candidate, Cue, Direction, EvidenceSpan
 
 
-EXTRACTOR_INPUT_CONTRACT = "pocketfinancer.sms-extractor-input/1"
-EXTRACTOR_CONTRACT = "pocketfinancer.sms-extractor/1"
+EXTRACTOR_INPUT_CONTRACT = "pocketfinancer.alert-extractor-input/2"
+EXTRACTOR_CONTRACT = "pocketfinancer.alert-extractor/2"
 EXTRACTOR_VALIDATION_PROFILE = "pocketfinancer.extractor-validation-profile/1"
-EXTRACTOR_PROMPT = "pocketfinancer.extractor-prompt/1"
+EXTRACTOR_PROMPT = "pocketfinancer.extractor-prompt/2"
 RAW_OUTPUT_UTF8_BYTE_LIMIT = 16_384
+SUPPORTED_SOURCE_CHANNELS = frozenset({"sms", "app_notification", "email_notification"})
 
 _DECLARED_MONEY = re.compile(r"(?:0|[1-9]\d*)(?:\.\d+)?\Z")
 _MONEY_NUMBER = re.compile(
-    r"(?<![\w,])(?:\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\w,])"
+    r"(?<![\w,])(?:"
+    r"\d{1,3}(?:\.\d{3})+,\d{1,3}"
+    r"|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,3})?"
+    r"|(?:\d{1,3}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+)(?:\.\d+)?"
+    r"|\d+(?:[.,]\d+)?"
+    r")(?![\w,]|\.\d|,\d)"
 )
 _ACCOUNT_VPA = re.compile(r"[a-z0-9][a-z0-9._-]{1,}@[a-z0-9][a-z0-9.-]+")
 _ACCOUNT_MASKED = re.compile(r"(?:[xX*\u2022-]{2,}\s*)?\d{3,8}")
+_LEADING_APP_HEADER = re.compile(r"^\[(?P<app>[^\]\r\n]{1,64})\](?:\r?\n|$)")
+_WALLET_HEADER_TERMS = frozenset({"google wallet", "samsung wallet", "apple wallet", "wallet tap"})
+_WALLET_NON_DEBIT_CUE = re.compile(
+    r"\b(?:credit|credited|refund|refunded|reversed|reversal|cashback|received|deposited|declined|failed|rejected)\b",
+    re.IGNORECASE,
+)
+_DOLLAR_CURRENCIES = frozenset({"USD", "AUD", "CAD", "SGD", "HKD", "NZD", "MXN", "TWD"})
+_YEN_YUAN_CURRENCIES = frozenset({"JPY", "CNY"})
+_KRONA_CURRENCIES = frozenset({"SEK", "NOK", "DKK"})
 
 
 class ExtractionValidationError(ValueError):
@@ -216,12 +231,38 @@ class NormalizedExtraction:
     minor_units: int
     currency: str
     direction: Direction
-    account_reference: str
+    account_reference: str | None
     counterparty: str | None
     amount_span: SourceSpan
     direction_span: SourceSpan
-    account_span: SourceSpan
+    account_span: SourceSpan | None
     counterparty_span: SourceSpan | None
+
+
+def format_canonical_alert_text(
+    body: str,
+    *,
+    source_channel: str = "sms",
+    source_app_display_name: str | None = None,
+    title: str | None = None,
+) -> str:
+    """Format an SMS or notification into canonical UTF-8 text with exact scalar offsets."""
+
+    if source_channel not in SUPPORTED_SOURCE_CHANNELS:
+        raise ValueError(f"unsupported source_channel: {source_channel!r}")
+    if source_channel == "sms":
+        return body
+    app_name = (source_app_display_name or "").strip()
+    if not app_name:
+        raise ValueError("notification source_app_display_name is required")
+    clean_body = body.strip()
+    clean_title = (title or "").strip()
+    lines = [f"[{app_name}]"]
+    if clean_title and clean_title != app_name and clean_title != clean_body:
+        lines.append(clean_title)
+    if clean_body:
+        lines.append(clean_body)
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,13 +325,19 @@ def build_extractor_input(
     sender_family: str,
     primary_currency: str,
     enabled_profile_ids: tuple[str, ...] | list[str],
+    source_channel: str = "sms",
+    source_app_id: str | None = None,
+    source_app_display_name: str | None = None,
 ) -> dict[str, Any]:
     """Build one direct request containing optional advisory analyzer evidence."""
 
     if not isinstance(source, str) or not source:
         raise ValueError("extractor source must be a nonempty string")
-    if analysis.contract != "pocketfinancer.sms-analysis/2":
-        raise ValueError("extractor requires sms-analysis/2 advisory provenance")
+    if analysis.contract not in {
+        "pocketfinancer.sms-analysis/2",
+        "pocketfinancer.alert-analysis/3",
+    }:
+        raise ValueError("extractor requires sms-analysis/2 or alert-analysis/3 advisory provenance")
     if hashlib.sha256(source.encode("utf-8")).hexdigest() != analysis.source_fingerprint:
         raise ValueError("extractor source does not match the current analysis")
     if primary_currency not in ISO_MINOR_UNITS:
@@ -299,6 +346,14 @@ def build_extractor_input(
     resolve_profiles(profile_ids)
     if not isinstance(sender_family, str) or not sender_family.strip():
         raise ValueError("extractor sender family is required")
+    if source_channel not in SUPPORTED_SOURCE_CHANNELS:
+        raise ValueError("extractor source channel is unsupported")
+    if source_app_id is not None and (not isinstance(source_app_id, str) or not source_app_id.strip()):
+        raise ValueError("extractor source_app_id must be nonempty or null")
+    if source_app_display_name is not None and (
+        not isinstance(source_app_display_name, str) or not source_app_display_name.strip()
+    ):
+        raise ValueError("extractor source_app_display_name must be nonempty or null")
 
     evidence = [
         _candidate_advisory(item, analysis.contract) for item in analysis.candidates
@@ -309,6 +364,9 @@ def build_extractor_input(
         "output_contract": EXTRACTOR_CONTRACT,
         "message": source,
         "sender_family": sender_family,
+        "source_channel": source_channel,
+        "source_app_id": source_app_id,
+        "source_app_display_name": source_app_display_name,
         "primary_currency": primary_currency,
         "enabled_profile_ids": list(profile_ids),
         "advisory_evidence": evidence,
@@ -371,7 +429,7 @@ def parse_and_normalize_extraction(
         "direction",
         strict_coordinates=strict_span_coordinates,
     )
-    account_value, account_span = _account_field(
+    account_value, account_span = _nullable_account(
         payload["account"],
         source,
         strict_coordinates=strict_span_coordinates,
@@ -395,11 +453,14 @@ def parse_and_normalize_extraction(
         direction = Direction(direction_value)
     except ValueError as exc:
         raise ExtractionValidationError("extractor_direction_invalid") from exc
-    if not _direction_is_grounded(direction, direction_span.text):
+    if not _direction_is_grounded(direction, direction_span.text, source):
         raise ExtractionValidationError("extractor_direction_invalid")
-    normalized_account = normalize_account_reference(account_span.text)
-    if not normalized_account or normalize_account_reference(account_value) != normalized_account:
-        raise ExtractionValidationError("extractor_account_reference_invalid")
+    normalized_account: str | None = None
+    if account_span is not None:
+        assert account_value is not None
+        normalized_account = _normalize_grounded_account(account_span, account_value, source)
+        if not normalized_account:
+            raise ExtractionValidationError("extractor_account_reference_invalid")
     normalized_counterparty = None
     if counterparty_span is not None:
         normalized_counterparty = normalize_counterparty(counterparty_span.text)
@@ -509,7 +570,7 @@ def collect_grounded_extractor_fields(
         normalized_direction: str | None = None
         try:
             direction = Direction(direction_value)
-            if not _direction_is_grounded(direction, direction_span.text):
+            if not _direction_is_grounded(direction, direction_span.text, source):
                 raise ExtractionValidationError("extractor_direction_invalid")
             normalized_direction = direction.value
         except (ExtractionValidationError, ValueError):
@@ -525,7 +586,7 @@ def collect_grounded_extractor_fields(
         )
 
     try:
-        account_value, account_span = _account_field(
+        account_value, account_span = _nullable_account(
             payload.get("account"),
             source,
             strict_coordinates=strict_span_coordinates,
@@ -533,18 +594,18 @@ def collect_grounded_extractor_fields(
     except ExtractionValidationError:
         pass
     else:
-        normalized_account = normalize_account_reference(account_span.text)
-        if normalize_account_reference(account_value) != normalized_account:
-            normalized_account = ""
-        fields.append(
-            ExtractorFieldEvidence(
-                "account",
-                account_span,
-                normalized_account or None,
-                "valid" if normalized_account else "grounded_only",
-                "normalization" if normalized_account else "extractor_validation",
+        if account_span is not None:
+            assert account_value is not None
+            normalized_account = _normalize_grounded_account(account_span, account_value, source)
+            fields.append(
+                ExtractorFieldEvidence(
+                    "account",
+                    account_span,
+                    normalized_account or None,
+                    "valid" if normalized_account else "grounded_only",
+                    "normalization" if normalized_account else "extractor_validation",
+                )
             )
-        )
 
     try:
         counterparty_value, counterparty_span = _nullable_counterparty(
@@ -701,6 +762,44 @@ def _reconcile_account_span(
     return reconciled
 
 
+def _nullable_account(
+    value: Any,
+    source: str,
+    *,
+    strict_coordinates: bool = False,
+) -> tuple[str | None, SourceSpan | None]:
+    if value is None:
+        return None, None
+    return _account_field(value, source, strict_coordinates=strict_coordinates)
+
+
+def _normalize_app_header_token(value: str) -> str:
+    stripped = unicodedata.normalize("NFKC", value).strip()
+    if stripped.startswith("[") and stripped.endswith("]"):
+        stripped = stripped[1:-1]
+    return " ".join(stripped.casefold().split())
+
+
+def _normalize_grounded_account(
+    account_span: SourceSpan, account_value: str, source: str
+) -> str:
+    normalized_account = normalize_account_reference(account_span.text)
+    if normalized_account and normalize_account_reference(account_value) == normalized_account:
+        return normalized_account
+    header_match = _LEADING_APP_HEADER.match(source)
+    if header_match is None:
+        return ""
+    header_end = header_match.end("app") + 1
+    if account_span.start_scalar < 0 or account_span.end_scalar > header_end:
+        return ""
+    header_app = _normalize_app_header_token(header_match.group("app"))
+    span_app = _normalize_app_header_token(account_span.text)
+    value_app = _normalize_app_header_token(account_value)
+    if header_app and span_app == header_app and value_app == header_app:
+        return f"app:{header_app}"
+    return ""
+
+
 def _account_field(
     value: Any,
     source: str,
@@ -818,8 +917,23 @@ def _validate_currency_grounding(
     }
     if marker_currencies and marker_currencies != {currency}:
         raise ExtractionValidationError("extractor_currency_invalid")
-    if not real_codes and not marker_currencies and currency != primary_currency:
-        raise ExtractionValidationError("extractor_currency_invalid")
+    if not real_codes and not marker_currencies:
+        if "$" in normalized:
+            allowed = {primary_currency} if primary_currency in _DOLLAR_CURRENCIES else {"USD"}
+            if currency not in allowed:
+                raise ExtractionValidationError("extractor_currency_invalid")
+            return
+        if "¥" in normalized:
+            allowed = {primary_currency} if primary_currency in _YEN_YUAN_CURRENCIES else {"JPY"}
+            if currency not in allowed:
+                raise ExtractionValidationError("extractor_currency_invalid")
+            return
+        if re.search(r"(?<![^\W\d_])kr(?![^\W\d_])", normalized):
+            if primary_currency not in _KRONA_CURRENCIES or currency != primary_currency:
+                raise ExtractionValidationError("extractor_currency_invalid")
+            return
+        if currency != primary_currency:
+            raise ExtractionValidationError("extractor_currency_invalid")
 
 
 def _normalize_money(evidence: str, declared_value: str, currency: str) -> int:
@@ -898,6 +1012,12 @@ def project_apple_fm_flat_output(value: Mapping[str, Any]) -> dict[str, Any]:
             "text": value[f"{prefix}Text"],
         }
 
+    account_empty = (
+        value["accountReference"] == ""
+        and value["accountText"] == ""
+        and value["accountStart"] == 0
+        and value["accountEnd"] == 0
+    )
     counterparty_empty = (
         value["counterpartyValue"] == ""
         and value["counterpartyText"] == ""
@@ -912,7 +1032,11 @@ def project_apple_fm_flat_output(value: Mapping[str, Any]) -> dict[str, Any]:
             "evidence": evidence("amount"),
         },
         "direction": {"value": value["directionValue"], "evidence": evidence("direction")},
-        "account": {"reference": value["accountReference"], "evidence": evidence("account")},
+        "account": (
+            None
+            if account_empty
+            else {"reference": value["accountReference"], "evidence": evidence("account")}
+        ),
         "counterparty": (
             None
             if counterparty_empty
@@ -921,8 +1045,15 @@ def project_apple_fm_flat_output(value: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _direction_is_grounded(direction: Direction, evidence: str) -> bool:
+def _direction_is_grounded(direction: Direction, evidence: str, source: str = "") -> bool:
     normalized = " ".join(unicodedata.normalize("NFKC", evidence).casefold().split())
+    stripped_brackets = normalized.strip("[]").strip()
+    if (
+        direction == Direction.DEBIT
+        and stripped_brackets in _WALLET_HEADER_TERMS
+        and not _WALLET_NON_DEBIT_CUE.search(source)
+    ):
+        return True
     terms = {
         Direction.DEBIT: (
             "debit",
@@ -931,6 +1062,7 @@ def _direction_is_grounded(direction: Direction, evidence: str) -> bool:
             "withdrawn",
             "spent",
             "paid",
+            "charge",
             "charged",
             "sent",
             "txn",

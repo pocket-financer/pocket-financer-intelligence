@@ -53,9 +53,11 @@ def test_sync_all_targets_writes_clean_trees_and_verifies_check_mode(tmp_path: P
     assert sync_native_assets.sync(intel, check=True, target="all") == 0
     assert (android_assets / "release-manifest.json").is_file()
     assert (android_assets / "grammars" / "sms-extractor.gbnf").is_file()
+    assert (android_assets / "profiles" / "app-catalog.json").is_file()
     assert not (android_assets / "schemas" / "apple-fm-flat.schema.json").exists()
     assert (ios_assets / "release-manifest.json").is_file()
     assert (ios_assets / "schemas" / "apple-fm-flat.schema.json").is_file()
+    assert (ios_assets / "profiles" / "app-catalog.json").is_file()
     assert not (ios_assets / "grammars" / "sms-extractor.gbnf").exists()
     assert android_vectors.is_file()
     assert ios_vectors.is_file()
@@ -128,9 +130,10 @@ def test_sync_rejects_crlf_bytes_in_check_mode_and_derives_policy_fields(
     manifest_path = intel / "configs" / "sms_processing" / "release-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     by_path = {item["path"]: item["contract"] for item in manifest["artifacts"]}
-    assert by_path["prompts/sms-extractor.txt"] == "pocketfinancer.extractor-prompt/1"
-    assert by_path["prompts/apple-fm-sms-extractor.txt"] == "pocketfinancer.apple-fm-extractor-prompt/1"
-    assert by_path["grammars/sms-extractor.gbnf"] == "pocketfinancer.extractor-grammar/1"
+    assert by_path["prompts/sms-extractor.txt"] == "pocketfinancer.extractor-prompt/2"
+    assert by_path["prompts/apple-fm-sms-extractor.txt"] == "pocketfinancer.apple-fm-extractor-prompt/2"
+    assert by_path["grammars/sms-extractor.gbnf"] == "pocketfinancer.extractor-grammar/2"
+    assert by_path["profiles/app-catalog.json"] == "pocketfinancer.app-catalog/1"
 
     # Editing persistence-policy.json propagates into manifest when syncing single target.
     policy_path = intel / "configs" / "sms_processing" / "profiles" / "persistence-policy.json"

@@ -1,6 +1,6 @@
 {
   "contract": "pocketfinancer.supported-currencies/1",
-  "description": "Runtime-supported ISO-4217 subset; expand deliberately with parser and test coverage.",
+  "description": "Runtime-supported ISO-4217 global currencies (33 currencies); expand deliberately with parser and test coverage.",
   "list_one_checked_at": "2026-09-01",
   "list_one_source": "https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml",
   "current_codes": [
@@ -9,13 +9,36 @@
   "currencies": {
     "AED": {"minor_units": 2},
     "AUD": {"minor_units": 2},
+    "BRL": {"minor_units": 2},
     "CAD": {"minor_units": 2},
     "CHF": {"minor_units": 2},
+    "CNY": {"minor_units": 2},
+    "CZK": {"minor_units": 2},
+    "DKK": {"minor_units": 2},
     "EUR": {"minor_units": 2},
     "GBP": {"minor_units": 2},
+    "HKD": {"minor_units": 2},
+    "HUF": {"minor_units": 2},
+    "IDR": {"minor_units": 2},
+    "ILS": {"minor_units": 2},
     "INR": {"minor_units": 2},
     "JPY": {"minor_units": 0},
+    "KRW": {"minor_units": 0},
+    "MXN": {"minor_units": 2},
+    "MYR": {"minor_units": 2},
+    "NOK": {"minor_units": 2},
+    "NZD": {"minor_units": 2},
+    "PHP": {"minor_units": 2},
+    "PLN": {"minor_units": 2},
+    "RON": {"minor_units": 2},
+    "SAR": {"minor_units": 2},
+    "SEK": {"minor_units": 2},
     "SGD": {"minor_units": 2},
-    "USD": {"minor_units": 2}
+    "THB": {"minor_units": 2},
+    "TRY": {"minor_units": 2},
+    "TWD": {"minor_units": 2},
+    "USD": {"minor_units": 2},
+    "VND": {"minor_units": 0},
+    "ZAR": {"minor_units": 2}
   }
 }

@@ -12,7 +12,7 @@ from typing import Any
 
 
 MANIFEST_CONTRACT = "pocketfinancer.contract-release-manifest/1"
-RELEASE_ID = "pocketfinancer.sms-pipeline/1"
+RELEASE_ID = "pocketfinancer.alert-pipeline/2"
 CLAIM_LEASE_MS = 120_000
 CLAIM_HEARTBEAT_MS = 15_000
 AUTOMATIC_RETRY_LIMIT = 3
@@ -35,6 +35,7 @@ COMMON_PROFILES = (
     "profiles/core-en.json",
     "profiles/india.json",
     "profiles/persistence-policy.json",
+    "profiles/app-catalog.json",
 )
 ANDROID_ASSETS = (
     "prompts/sms-extractor.txt",
@@ -50,9 +51,9 @@ IOS_ASSETS = (
 )
 MANIFEST_ARTIFACTS = tuple(dict.fromkeys((*ANDROID_ASSETS, *IOS_ASSETS)))
 NON_JSON_CONTRACTS = {
-    "prompts/sms-extractor.txt": "pocketfinancer.extractor-prompt/1",
-    "prompts/apple-fm-sms-extractor.txt": "pocketfinancer.apple-fm-extractor-prompt/1",
-    "grammars/sms-extractor.gbnf": "pocketfinancer.extractor-grammar/1",
+    "prompts/sms-extractor.txt": "pocketfinancer.extractor-prompt/2",
+    "prompts/apple-fm-sms-extractor.txt": "pocketfinancer.apple-fm-extractor-prompt/2",
+    "grammars/sms-extractor.gbnf": "pocketfinancer.extractor-grammar/2",
 }
 
 

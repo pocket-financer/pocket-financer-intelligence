@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.sms-analysis/2",
-  "title": "Deterministic SMS Analysis V2",
+  "$id": "pocketfinancer.alert-analysis/3",
+  "title": "Deterministic Alert Analysis V3",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,7 +20,7 @@
     "metadata"
   ],
   "properties": {
-    "contract": {"const": "pocketfinancer.sms-analysis/2"},
+    "contract": {"const": "pocketfinancer.alert-analysis/3"},
     "analysis_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
     "source_fingerprint": {"$ref": "#/$defs/sha256"},
     "profile_id": {"type": "string", "minLength": 1},
@@ -95,7 +95,7 @@
           "properties": {
             "candidate_id": {"type": "string", "pattern": "^amt_[0-9a-f]{12}$"},
             "kind": {"const": "amount"},
-            "clause_id": {"type": "string", "pattern": "^cl[0-9]+$"},
+            "clause_id": {"oneOf": [{"type": "string", "pattern": "^cl[0-9]+$"}, {"type": "null"}]},
             "evidence": {"$ref": "#/$defs/evidence"},
             "value": {"$ref": "#/$defs/money_value"},
             "context": {"$ref": "#/$defs/context"},
@@ -113,7 +113,7 @@
           "properties": {
             "candidate_id": {"type": "string", "pattern": "^dir_[0-9a-f]{12}$"},
             "kind": {"const": "direction"},
-            "clause_id": {"type": "string", "pattern": "^cl[0-9]+$"},
+            "clause_id": {"oneOf": [{"type": "string", "pattern": "^cl[0-9]+$"}, {"type": "null"}]},
             "evidence": {"$ref": "#/$defs/evidence"},
             "value": {
               "type": "object",
@@ -136,7 +136,7 @@
           "properties": {
             "candidate_id": {"type": "string", "pattern": "^acc_[0-9a-f]{12}$"},
             "kind": {"const": "account"},
-            "clause_id": {"type": "string", "pattern": "^cl[0-9]+$"},
+            "clause_id": {"oneOf": [{"type": "string", "pattern": "^cl[0-9]+$"}, {"type": "null"}]},
             "evidence": {"$ref": "#/$defs/evidence"},
             "value": {
               "type": "object",
@@ -172,7 +172,7 @@
           "properties": {
             "candidate_id": {"type": "string", "pattern": "^cp_[0-9a-f]{12}$"},
             "kind": {"const": "counterparty"},
-            "clause_id": {"type": "string", "pattern": "^cl[0-9]+$"},
+            "clause_id": {"oneOf": [{"type": "string", "pattern": "^cl[0-9]+$"}, {"type": "null"}]},
             "evidence": {"$ref": "#/$defs/evidence"},
             "value": {
               "type": "object",
@@ -220,7 +220,13 @@
       "required": ["minor_units", "currency", "currency_provenance"],
       "properties": {
         "minor_units": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
-        "currency": {"enum": ["AED", "AUD", "CAD", "CHF", "EUR", "GBP", "INR", "JPY", "SGD", "USD"]},
+        "currency": {
+          "enum": [
+            "AED", "AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD",
+            "HUF", "IDR", "ILS", "INR", "JPY", "KRW", "MXN", "MYR", "NOK", "NZD", "PHP",
+            "PLN", "RON", "SAR", "SEK", "SGD", "THB", "TRY", "TWD", "USD", "VND", "ZAR"
+          ]
+        },
         "currency_provenance": {
           "enum": [
             "explicit_code",
@@ -261,7 +267,9 @@
         "currency_context_hash",
         "unicode_behavior",
         "source_timestamp",
-        "clause_annotations"
+        "clause_annotations",
+        "reference_ids",
+        "embedded_timestamps"
       ],
       "properties": {
         "input_valid": {"type": "boolean"},
@@ -269,7 +277,12 @@
         "normalized_structural_fingerprint": {"$ref": "#/$defs/sha256"},
         "completed_event_candidate_count": {"type": "integer", "minimum": 0},
         "completed_event_clause_count": {"type": "integer", "minimum": 0},
-        "analyzer_behavior_version": {"const": "pocketfinancer.structural-sms-analyzer/2"},
+        "analyzer_behavior_version": {
+          "enum": [
+            "pocketfinancer.structural-sms-analyzer/2",
+            "pocketfinancer.structural-alert-analyzer/3"
+          ]
+        },
         "currency_context_hash": {"$ref": "#/$defs/sha256"},
         "unicode_behavior": {
           "type": "object",
@@ -289,6 +302,8 @@
             "epoch_ms": {"type": ["integer", "null"], "minimum": 0},
             "provenance": {
               "enum": [
+                "platform_received",
+                "message_explicit",
                 "source_supplied_transaction_time",
                 "acquisition_supplied_message_time",
                 "user_supplied_time",
@@ -306,7 +321,7 @@
             "additionalProperties": false,
             "required": ["clause_id", "states", "financial_families"],
             "properties": {
-              "clause_id": {"type": "string", "pattern": "^cl[0-9]+$"},
+              "clause_id": {"oneOf": [{"type": "string", "pattern": "^cl[0-9]+$"}, {"type": "null"}]},
               "states": {
                 "type": "array",
                 "minItems": 1,
@@ -356,6 +371,34 @@
                   }
                 }
               }
+            }
+          }
+        },
+        "reference_ids": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ref_type", "value", "evidence"],
+            "properties": {
+              "ref_type": {"enum": ["utr_12d", "rrn", "ref_no", "txn_id"]},
+              "value": {"type": "string", "minLength": 1},
+              "evidence": {"$ref": "#/$defs/evidence"}
+            }
+          }
+        },
+        "embedded_timestamps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["raw_text", "normalized_iso", "epoch_ms", "precision", "evidence"],
+            "properties": {
+              "raw_text": {"type": "string", "minLength": 1},
+              "normalized_iso": {"type": "string", "minLength": 1},
+              "epoch_ms": {"type": ["integer", "null"], "minimum": 0},
+              "precision": {"enum": ["datetime", "time_only", "date_only"]},
+              "evidence": {"$ref": "#/$defs/evidence"}
             }
           }
         }

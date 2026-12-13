@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.sms-extractor/1",
-  "title": "PocketFinancer Direct SMS Extractor Output",
+  "$id": "pocketfinancer.alert-extractor/2",
+  "title": "PocketFinancer Direct Alert Extractor Output V2",
   "oneOf": [
     {
       "type": "object",
@@ -23,7 +23,9 @@
         "decision": {"const": "posted"},
         "amount": {"$ref": "#/$defs/amount"},
         "direction": {"$ref": "#/$defs/direction"},
-        "account": {"$ref": "#/$defs/account"},
+        "account": {
+          "oneOf": [{"$ref": "#/$defs/account"}, {"type": "null"}]
+        },
         "counterparty": {
           "oneOf": [{"$ref": "#/$defs/counterparty"}, {"type": "null"}]
         }

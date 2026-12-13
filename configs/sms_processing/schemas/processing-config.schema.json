@@ -22,7 +22,10 @@
   ],
   "properties": {
     "contract": {
-      "const": "pocketfinancer.sms-pipeline/1"
+      "enum": [
+        "pocketfinancer.sms-pipeline/1",
+        "pocketfinancer.alert-pipeline/2"
+      ]
     },
     "operation_id": {
       "$ref": "#/$defs/uuid"
@@ -68,7 +71,10 @@
       ],
       "properties": {
         "release_id": {
-          "const": "pocketfinancer.sms-pipeline/1"
+          "enum": [
+            "pocketfinancer.sms-pipeline/1",
+            "pocketfinancer.alert-pipeline/2"
+          ]
         },
         "manifest_sha256": {
           "$ref": "#/$defs/sha256"
@@ -86,7 +92,10 @@
       ],
       "properties": {
         "behavior_version": {
-          "const": "pocketfinancer.structural-sms-analyzer/2"
+          "enum": [
+            "pocketfinancer.structural-sms-analyzer/2",
+            "pocketfinancer.structural-alert-analyzer/3"
+          ]
         },
         "unicode_behavior_version": {
           "type": "string",
@@ -254,14 +263,19 @@
         "prompt_version": {
           "enum": [
             "pocketfinancer.extractor-prompt/1",
-            "pocketfinancer.apple-fm-extractor-prompt/1"
+            "pocketfinancer.extractor-prompt/2",
+            "pocketfinancer.apple-fm-extractor-prompt/1",
+            "pocketfinancer.apple-fm-extractor-prompt/2"
           ]
         },
         "validation_profile": {
           "const": "pocketfinancer.extractor-validation-profile/1"
         },
         "grammar_version": {
-          "const": "pocketfinancer.extractor-grammar/1"
+          "enum": [
+            "pocketfinancer.extractor-grammar/1",
+            "pocketfinancer.extractor-grammar/2"
+          ]
         },
         "generation_mode": {
           "const": "DIRECT_NON_THINKING"
@@ -370,7 +384,10 @@
       ],
       "properties": {
         "version": {
-          "const": "pocketfinancer.persistence-policy/1"
+          "enum": [
+            "pocketfinancer.persistence-policy/1",
+            "pocketfinancer.persistence-policy/2"
+          ]
         },
         "rollout_mode": {
           "const": "automatic"

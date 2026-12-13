@@ -592,7 +592,7 @@ def test_http_segregation_prefilter_filters_and_live_suggestions(tmp_path: Path)
         ) as resp:
             detail = json.loads(resp.read())
         assert detail["prefilter"] == {
-            "policy_id": "sms-prefilter/1",
+            "policy_id": "pocketfinancer.alert-prefilter/2",
             "decision": "pass",
             "reason": "eligible",
         }

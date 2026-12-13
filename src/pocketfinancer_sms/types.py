@@ -140,6 +140,7 @@ class Analysis:
             if value["contract"] not in {
                 "pocketfinancer.sms-analysis/1",
                 "pocketfinancer.sms-analysis/2",
+                "pocketfinancer.alert-analysis/3",
             }:
                 raise ValueError("stored analysis contract is unsupported")
             if hashlib.sha256(source.encode("utf-8")).hexdigest() != value["source_fingerprint"]:

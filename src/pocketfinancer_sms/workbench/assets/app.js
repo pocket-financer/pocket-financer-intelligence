@@ -299,7 +299,7 @@ function renderBucketRow(bucket) {
 }
 
 function renderSegregation(data) {
-  el("segregationPolicyId").textContent = data.policy_id || "sms-prefilter/1";
+  el("segregationPolicyId").textContent = data.policy_id || "pocketfinancer.alert-prefilter/2";
   el("healthAnalysisContract").textContent = data.analysis_contract || "pocketfinancer.sms-analysis/2";
 
   const summary = el("segregationSummary");
