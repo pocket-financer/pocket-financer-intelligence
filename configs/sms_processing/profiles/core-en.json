@@ -1,14 +1,35 @@
 {
   "contract": "pocketfinancer.analyzer-profile/1",
   "profile_id": "core-en",
-  "revision": 1,
-  "scope": "country-neutral English structural cues",
-  "currency_markers": {"EUR": ["€"], "GBP": ["£"]},
-  "ambiguous_currency_markers": ["$", "¥"],
-  "grouping": ["western"],
+  "revision": 2,
+  "scope": "global English structural cues, regional currency prefixes, and comma-decimal formatting",
+  "currency_markers": {
+    "AUD": ["A$", "AU$"],
+    "BRL": ["R$"],
+    "CAD": ["C$", "CA$"],
+    "CHF": ["Fr."],
+    "EUR": ["€"],
+    "GBP": ["£"],
+    "HKD": ["HK$"],
+    "ILS": ["₪"],
+    "INR": ["₹"],
+    "KRW": ["₩"],
+    "MYR": ["RM"],
+    "NZD": ["NZ$"],
+    "PHP": ["₱"],
+    "PLN": ["zł"],
+    "SGD": ["S$"],
+    "THB": ["฿"],
+    "TRY": ["₺"],
+    "TWD": ["NT$"],
+    "VND": ["₫"]
+  },
+  "ambiguous_currency_markers": ["$", "¥", "kr"],
+  "grouping": ["western", "european_comma_decimal"],
   "transaction_terms": [
     "transaction", "payment", "purchase", "transfer", "debit", "credit",
-    "paid", "spent", "received", "withdrawn", "deposited", "refunded"
+    "paid", "spent", "received", "withdrawn", "deposited", "refunded",
+    "charged", "autopaid"
   ],
   "rails": {}
 }

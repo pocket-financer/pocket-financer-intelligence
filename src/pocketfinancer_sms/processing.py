@@ -21,7 +21,7 @@ from .account_resolution import (
     resolve_account,
     transaction_fingerprint,
 )
-from .analyzer import ANALYSIS_CONTRACT_V2, DeterministicSmsAnalyzer
+from .analyzer import ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3, DeterministicSmsAnalyzer
 from .corpus.grouping import sender_family
 from .extractor import (
     ExtractionResult,
@@ -275,9 +275,9 @@ def evaluate_persistence(
                 for span in (
                     transaction.amount_span,
                     transaction.direction_span,
-                    transaction.account_span,
                 )
-            ),
+            )
+            and (transaction.account_span is None or bool(transaction.account_span.text)),
             "persistence_grounded_fields_missing",
         ),
         _check(
@@ -388,9 +388,11 @@ class ExtractionCoordinator:
         apply_prefilter: bool = True,
         duplicate_window_ms: int = DUPLICATE_WINDOW_MS,
         strict_span_coordinates: bool = False,
+        allows_automatic_account_creation: bool = False,
+        allows_source_app_account_fallback: bool = False,
     ) -> None:
-        if analyzer.analysis_contract != ANALYSIS_CONTRACT_V2:
-            raise ValueError("extractor coordinator requires sms-analysis/2")
+        if analyzer.analysis_contract not in {ANALYSIS_CONTRACT_V2, ANALYSIS_CONTRACT_V3}:
+            raise ValueError("extractor coordinator requires sms-analysis/2 or alert-analysis/3")
         self.analyzer = analyzer
         self.model_invoke = model_invoke
         self.primary_currency = primary_currency
@@ -399,6 +401,8 @@ class ExtractionCoordinator:
         self.apply_prefilter = apply_prefilter
         self.duplicate_window_ms = duplicate_window_ms
         self.strict_span_coordinates = strict_span_coordinates
+        self.allows_automatic_account_creation = allows_automatic_account_creation
+        self.allows_source_app_account_fallback = allows_source_app_account_fallback
 
     def process(
         self,
@@ -411,6 +415,9 @@ class ExtractionCoordinator:
         received_timestamp_provenance: TimestampProvenance,
         source_event_key: str,
         idempotency_key: str,
+        source_channel: str = "sms",
+        source_app_id: str | None = None,
+        source_app_display_name: str | None = None,
         is_outgoing: bool | None = False,
         input_valid: bool = True,
         cancellation: CancellationToken | None = None,
@@ -489,6 +496,9 @@ class ExtractionCoordinator:
             sender_family=sender_family(raw_sender),
             primary_currency=self.primary_currency,
             enabled_profile_ids=self.enabled_profile_ids,
+            source_channel=source_channel,
+            source_app_id=source_app_id,
+            source_app_display_name=source_app_display_name,
         )
         if token.cancelled:
             return self._review_failure(
@@ -605,6 +615,24 @@ class ExtractionCoordinator:
 
         assert result.transaction is not None
         resolution = resolve_account(result.transaction.account_reference, self.account_catalog)
+        if (
+            self.allows_automatic_account_creation
+            and resolution.status in {ResolutionStatus.MISSING, ResolutionStatus.UNRESOLVED}
+        ):
+            from .reconciliation import resolve_or_create_catalog_account
+
+            resolution, created_entry = resolve_or_create_catalog_account(
+                account_reference=result.transaction.account_reference,
+                catalog=self.account_catalog,
+                source_channel=source_channel,
+                source_app_id=source_app_id,
+                source_app_display_name=source_app_display_name,
+                sender_hint=raw_sender,
+                allows_automatic_account_creation=self.allows_automatic_account_creation,
+                allows_source_app_account_fallback=self.allows_source_app_account_fallback,
+            )
+            if created_entry is not None:
+                self.account_catalog = (*self.account_catalog, created_entry)
         fingerprint = transaction_fingerprint(
             minor_units=result.transaction.minor_units,
             currency=result.transaction.currency,
@@ -886,14 +914,17 @@ def _normalized_field_evidence(
             "valid",
             "normalization",
         ),
-        ExtractorFieldEvidence(
-            "account",
-            transaction.account_span,
-            transaction.account_reference,
-            "valid",
-            "normalization",
-        ),
     ]
+    if transaction.account_span is not None:
+        fields.append(
+            ExtractorFieldEvidence(
+                "account",
+                transaction.account_span,
+                transaction.account_reference,
+                "valid",
+                "normalization",
+            )
+        )
     if transaction.counterparty_span is not None:
         fields.append(
             ExtractorFieldEvidence(

@@ -1124,7 +1124,6 @@ def test_coordinator_account_and_duplicate_blocks_eligibility() -> None:
 @pytest.mark.parametrize(
     "bad_account",
     [
-        None,
         123,
         [],
         {"evidence": {"start_scalar": 38, "end_scalar": 44, "text": "XX1234"}},

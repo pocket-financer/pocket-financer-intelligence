@@ -1221,7 +1221,7 @@ def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
     assert seg_cached == seg
     assert prefilter_calls == 8
 
-    assert seg["policy_id"] == "sms-prefilter/1"
+    assert seg["policy_id"] == "pocketfinancer.alert-prefilter/2"
     assert seg["analysis_contract"] == "pocketfinancer.sms-analysis/2"
     assert seg["total_rows"] == 8
     assert seg["blind_locked_total"] == 2
@@ -1288,7 +1288,7 @@ def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
     revealed = service.reveal(records[6]["source_id"], "reviewer-a")
     assert revealed["blind_locked"] is False
     assert revealed["prefilter"] == {
-        "policy_id": "sms-prefilter/1",
+        "policy_id": "pocketfinancer.alert-prefilter/2",
         "decision": "pass",
         "reason": "eligible",
     }
@@ -1315,7 +1315,7 @@ def test_live_suggestions_formatting_prefilter_filters_and_resume(tmp_path: Path
 
     row = service.view_row(records[0]["source_id"], "reviewer-one")
     assert row["prefilter"] == {
-        "policy_id": "sms-prefilter/1",
+        "policy_id": "pocketfinancer.alert-prefilter/2",
         "decision": "pass",
         "reason": "eligible",
     }

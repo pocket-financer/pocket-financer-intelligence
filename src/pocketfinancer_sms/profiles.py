@@ -18,15 +18,32 @@ class AnalyzerProfile:
 
 CORE_EN = AnalyzerProfile(
     profile_id="core-en",
-    revision=1,
+    revision=2,
     explicit_markers={
+        "AUD": ("A$", "AU$"),
+        "BRL": ("R$",),
+        "CAD": ("C$", "CA$"),
+        "CHF": ("Fr.",),
         "EUR": ("€",),
         "GBP": ("£",),
+        "HKD": ("HK$",),
+        "ILS": ("₪",),
+        "INR": ("₹",),
+        "KRW": ("₩",),
+        "MYR": ("RM",),
+        "NZD": ("NZ$",),
+        "PHP": ("₱",),
+        "PLN": ("zł",),
+        "SGD": ("S$",),
+        "THB": ("฿",),
+        "TRY": ("₺",),
+        "TWD": ("NT$",),
+        "VND": ("₫",),
     },
     # These markers name more than one ISO currency globally. A locale extension
     # may eventually resolve them, but core analysis must never guess.
-    ambiguous_markers=("$", "¥"),
-    grouping_styles=("western",),
+    ambiguous_markers=("$", "¥", "kr"),
+    grouping_styles=("western", "european_comma_decimal"),
     transaction_terms=(
         "transaction",
         "payment",
@@ -40,6 +57,8 @@ CORE_EN = AnalyzerProfile(
         "withdrawn",
         "deposited",
         "refunded",
+        "charged",
+        "autopaid",
     ),
     rails={},
 )

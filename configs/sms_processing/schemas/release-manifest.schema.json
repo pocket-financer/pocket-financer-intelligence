@@ -17,7 +17,7 @@
       "const": "pocketfinancer.contract-release-manifest/1"
     },
     "release_id": {
-      "const": "pocketfinancer.sms-pipeline/1"
+      "const": "pocketfinancer.alert-pipeline/2"
     },
     "duplicate_window_ms": {
       "const": 300000
@@ -40,10 +40,10 @@
       ],
       "properties": {
         "policy_contract": {
-          "const": "pocketfinancer.persistence-policy/1"
+          "const": "pocketfinancer.persistence-policy/2"
         },
         "processing_config_contract": {
-          "const": "pocketfinancer.sms-pipeline/1"
+          "const": "pocketfinancer.alert-pipeline/2"
         },
         "review_contract": {
           "const": "pocketfinancer.review-case/2"

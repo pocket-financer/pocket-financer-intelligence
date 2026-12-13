@@ -1,7 +1,7 @@
 root ::= ws (none | abstain | posted) ws
 none ::= "{" ws "\"decision\"" ws ":" ws "\"none\"" ws "}"
 abstain ::= "{" ws "\"decision\"" ws ":" ws "\"abstain\"" ws "}"
-posted ::= "{" ws "\"decision\"" ws ":" ws "\"posted\"" ws "," ws "\"amount\"" ws ":" ws amount ws "," ws "\"direction\"" ws ":" ws direction ws "," ws "\"account\"" ws ":" ws account ws "," ws "\"counterparty\"" ws ":" ws (counterparty | "null") ws "}"
+posted ::= "{" ws "\"decision\"" ws ":" ws "\"posted\"" ws "," ws "\"amount\"" ws ":" ws amount ws "," ws "\"direction\"" ws ":" ws direction ws "," ws "\"account\"" ws ":" ws (account | "null") ws "," ws "\"counterparty\"" ws ":" ws (counterparty | "null") ws "}"
 amount ::= "{" ws "\"value\"" ws ":" ws decimal-string ws "," ws "\"currency\"" ws ":" ws currency-string ws "," ws "\"evidence\"" ws ":" ws span ws "}"
 direction ::= "{" ws "\"value\"" ws ":" ws ("\"debit\"" | "\"credit\"") ws "," ws "\"evidence\"" ws ":" ws span ws "}"
 account ::= "{" ws "\"reference\"" ws ":" ws json-string ws "," ws "\"evidence\"" ws ":" ws span ws "}"

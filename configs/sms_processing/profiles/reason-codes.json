@@ -1256,6 +1256,16 @@
           "allowed_outcomes": [
             "retain_review"
           ]
+        },
+        {
+          "code": "account_auto_created",
+          "meaning": "An owned account record was automatically created from grounded alert or source-app evidence.",
+          "user_message": "A new local account was created automatically.",
+          "severity": "info",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "eligible"
+          ]
         }
       ]
     },
@@ -1271,6 +1281,36 @@
           "safety_relevant": true,
           "allowed_outcomes": [
             "retain_review"
+          ]
+        },
+        {
+          "code": "duplicate_possible_delayed",
+          "meaning": "Delayed cross-source alert matched amount and direction within 5 minutes to 6 hours without corroborating UTR, embedded time, or counterparty.",
+          "user_message": "This may match an earlier transaction from another app. Merge or keep separate.",
+          "severity": "review",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "retain_review"
+          ]
+        },
+        {
+          "code": "duplicate_tombstoned_deleted",
+          "meaning": "Incoming alert belongs to a previously deleted merged transaction and must not resurrect.",
+          "user_message": "This alert belonged to a deleted transaction.",
+          "severity": "terminal",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "not_posted"
+          ]
+        },
+        {
+          "code": "cross_source_merged",
+          "meaning": "Incoming alert matched and merged into an existing cross-channel transaction.",
+          "user_message": "Matched and attached to an existing transaction.",
+          "severity": "info",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "eligible"
           ]
         },
         {
@@ -1380,6 +1420,26 @@
           "code": "prefilter_no_financial_cue",
           "meaning": "Deterministic prefilter classification: no_financial_cue.",
           "user_message": "Alert checked locally; no transaction added.",
+          "severity": "terminal",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "tombstoned_excluded"
+          ]
+        },
+        {
+          "code": "prefilter_os_sensitive_redacted",
+          "meaning": "Deterministic prefilter classification: os_sensitive_redacted.",
+          "user_message": "Notification content was redacted by the OS; no transaction added.",
+          "severity": "terminal",
+          "safety_relevant": true,
+          "allowed_outcomes": [
+            "tombstoned_excluded"
+          ]
+        },
+        {
+          "code": "prefilter_notification_group_summary",
+          "meaning": "Deterministic prefilter classification: notification_group_summary.",
+          "user_message": "Notification count summary excluded locally.",
           "severity": "terminal",
           "safety_relevant": true,
           "allowed_outcomes": [

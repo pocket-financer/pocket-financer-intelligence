@@ -11,7 +11,7 @@ from enum import StrEnum
 from .extractor import normalize_account_reference
 
 
-ACCOUNT_RESOLUTION_PROFILE = "pocketfinancer.account-resolution-profile/1"
+ACCOUNT_RESOLUTION_PROFILE = "pocketfinancer.account-resolution-profile/2"
 DUPLICATE_WINDOW_MS = 300_000
 
 
@@ -79,7 +79,13 @@ class AccountCatalogEntry:
     owned: bool = True
 
     def __post_init__(self) -> None:
-        if not self.account_id or self.account_type not in {"bank_account", "card", "vpa"}:
+        if not self.account_id or self.account_type not in {
+            "bank_account",
+            "card",
+            "vpa",
+            "wallet_pass",
+            "payment_app",
+        }:
             raise ValueError("account catalog entry is invalid")
         if not self.aliases or not all(isinstance(alias, str) and alias for alias in self.aliases):
             raise ValueError("account catalog aliases are invalid")
@@ -172,6 +178,12 @@ def resolve_account(
 
 def normalize_account_alias(value: str) -> str:
     normalized = unicodedata.normalize("NFKC", value).strip().casefold()
+    if normalized.startswith("app:"):
+        suffix = " ".join(normalized[4:].strip().split())
+        return f"app:{suffix}" if suffix else ""
+    if normalized.startswith("wallet_pass:"):
+        suffix = " ".join(normalized[12:].strip().split())
+        return f"wallet_pass:{suffix}" if suffix else ""
     reference = normalize_account_reference(normalized)
     if not reference:
         return ""

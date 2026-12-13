@@ -849,7 +849,8 @@ def _load_evaluation_manifest(root: Path, suite: str) -> tuple[dict[str, Any], s
             manifest["contract"] != "pocketfinancer.sms-model-quality-suite/1"
             or manifest["evaluation_version"] != EVALUATION_CONTRACT
             or manifest["scoring_version"] != SCORING_VERSION
-            or manifest["semantic_contract"] != "pocketfinancer.sms-extractor/1"
+            or manifest["semantic_contract"]
+            not in {"pocketfinancer.sms-extractor/1", "pocketfinancer.alert-extractor/2"}
         ):
             raise ValueError("unsupported suite manifest")
         lanes = manifest["lanes"]

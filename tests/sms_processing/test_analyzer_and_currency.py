@@ -57,7 +57,7 @@ def test_parse_money_handles_zero_decimal_currencies_formatting_and_64bit_bounds
     with pytest.raises(ValueError, match="precision"):
         parse_money("1200.5", currency="JPY", provenance=CurrencyProvenance.EXPLICIT_CODE)
     with pytest.raises(ValueError, match="unsupported"):
-        parse_money("10.00", currency="BRL", provenance=CurrencyProvenance.EXPLICIT_CODE)
+        parse_money("10.00", currency="NGN", provenance=CurrencyProvenance.EXPLICIT_CODE)
     for invalid in ("0", "-5.00", "NaN", "Infinity", "not-a-number"):
         with pytest.raises(ValueError):
             parse_money(invalid, currency="INR", provenance=CurrencyProvenance.EXPLICIT_CODE)
@@ -108,7 +108,7 @@ def test_analyzer_v2_extracts_amounts_cues_rails_and_blocks_non_completed_clause
     )
     source = (
         "Rs. 1,25,000.50 debited from A/c XX4321 at SYNTH MART via UPI; "
-        "refund of INR 50.00 is expected tomorrow; fee $10 and BRL 20."
+        "refund of INR 50.00 is expected tomorrow; fee $10 and NGN 20."
     )
     analysis = analyzer.analyze(
         source,

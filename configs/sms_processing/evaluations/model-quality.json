@@ -2,7 +2,7 @@
   "contract": "pocketfinancer.sms-model-quality-suite/1",
   "evaluation_version": "pocketfinancer.sms-extractor-evaluation/2",
   "scoring_version": "pocketfinancer.sms-model-quality-scoring/2",
-  "semantic_contract": "pocketfinancer.sms-extractor/1",
+  "semantic_contract": "pocketfinancer.alert-extractor/2",
   "cohorts": {
     "synthetic": {
       "version": "pocketfinancer.synthetic-sms-extractor-cohort/1",
@@ -37,16 +37,16 @@
   },
   "lanes": {
     "android_target_gguf": {
-      "prompt_version": "pocketfinancer.extractor-prompt/1",
-      "schema_version": "pocketfinancer.sms-extractor/1",
+      "prompt_version": "pocketfinancer.extractor-prompt/2",
+      "schema_version": "pocketfinancer.alert-extractor/2",
       "prompt": "configs/sms_processing/prompts/sms-extractor.txt",
       "schema": "configs/sms_processing/schemas/sms-extractor.schema.json",
       "output_contract": "direct strict extractor JSON",
       "runtime": "llama-cpp-python on WSL host with GGUF embedded chat template and optional GBNF grammar"
     },
     "apple_fm_python": {
-      "prompt_version": "pocketfinancer.apple-fm-extractor-prompt/1",
-      "schema_version": "pocketfinancer.apple-fm-flat-guided/1",
+      "prompt_version": "pocketfinancer.apple-fm-extractor-prompt/2",
+      "schema_version": "pocketfinancer.apple-fm-flat/2",
       "prompt": "configs/sms_processing/prompts/apple-fm-sms-extractor.txt",
       "schema": "configs/sms_processing/schemas/apple-fm-flat.schema.json",
       "output_contract": "guided flat response mapped without repair to direct strict extractor JSON",
