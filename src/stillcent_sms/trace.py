@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 
-TRACE_V3_CONTRACT = "pocketfinancer.processing-trace/3"
+TRACE_V3_CONTRACT = "stillcent.processing-trace/3"
 TRACE_V3_STAGES = frozenset(
     {
         "admission",

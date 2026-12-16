@@ -1,4 +1,4 @@
-"""Pure, deterministic, strictly fail-open alert prefilter (pocketfinancer.alert-prefilter/2).
+"""Pure, deterministic, strictly fail-open alert prefilter (stillcent.alert-prefilter/2).
 
 No storage, network, model runtime, or sender dependency: takes only an immutable
 SMS or canonical notification body and excludes unambiguously non-transactional
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 
-POLICY_ID = "pocketfinancer.alert-prefilter/2"
+POLICY_ID = "stillcent.alert-prefilter/2"
 
 _FLAGS = re.IGNORECASE | re.DOTALL
 

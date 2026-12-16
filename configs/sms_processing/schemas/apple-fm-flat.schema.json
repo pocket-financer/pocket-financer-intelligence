@@ -1,6 +1,6 @@
 {
-  "$id": "pocketfinancer.apple-fm-flat/2",
-  "title": "PocketFinancer Apple FM alert extractor flat guided output V2",
+  "$id": "stillcent.apple-fm-flat/2",
+  "title": "StillCent Apple FM alert extractor flat guided output V2",
   "description": "Flat guided extraction matching apple-fm-flat.schema.json.",
   "type": "object",
   "additionalProperties": false,

@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from pocketfinancer_sms.account_resolution import (
+from stillcent_sms.account_resolution import (
     DUPLICATE_WINDOW_MS,
     AccountCatalogEntry,
     DuplicateStatus,
@@ -19,9 +19,9 @@ from pocketfinancer_sms.account_resolution import (
     resolve_account,
     transaction_fingerprint,
 )
-from pocketfinancer_sms.analyzer import ANALYSIS_CONTRACT_V2, DeterministicSmsAnalyzer
-from pocketfinancer_sms.currency import CurrencyContext
-from pocketfinancer_sms.extractor import (
+from stillcent_sms.analyzer import ANALYSIS_CONTRACT_V2, DeterministicSmsAnalyzer
+from stillcent_sms.currency import CurrencyContext
+from stillcent_sms.extractor import (
     APPLE_FLAT_FIELDS,
     RAW_OUTPUT_UTF8_BYTE_LIMIT,
     ExtractionResult,
@@ -35,7 +35,7 @@ from pocketfinancer_sms.extractor import (
     parse_and_normalize_extraction,
     project_apple_fm_flat_output,
 )
-from pocketfinancer_sms.processing import (
+from stillcent_sms.processing import (
     CancellationToken,
     ExtractionCoordinator,
     PersistenceContext,
@@ -43,7 +43,7 @@ from pocketfinancer_sms.processing import (
     RuntimeUnavailableError,
     evaluate_persistence,
 )
-from pocketfinancer_sms.types import GateResult, TimestampProvenance
+from stillcent_sms.types import GateResult, TimestampProvenance
 
 
 CONFIG_HASH = "a" * 64
@@ -1373,8 +1373,8 @@ def test_currency_marker_word_boundary_and_trailing_zero_parity() -> None:
 def test_vpa_direction_whitespace_sender_family_and_epoch_guards() -> None:
     from pathlib import Path
     import jsonschema
-    from pocketfinancer_sms.corpus.grouping import sender_family
-    from pocketfinancer_sms.processing import processing_result_payload
+    from stillcent_sms.corpus.grouping import sender_family
+    from stillcent_sms.processing import processing_result_payload
 
     # PAR-09: VPA regex parity (allows digits after @, rejects punctuation-only local part).
     assert normalize_account_reference("9876543210@123bank") == "9876543210@123bank"

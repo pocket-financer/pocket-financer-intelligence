@@ -1,5 +1,5 @@
 {
-  "contract": "pocketfinancer.analyzer-profile/1",
+  "contract": "stillcent.analyzer-profile/1",
   "profile_id": "core-en",
   "revision": 2,
   "scope": "global English structural cues, regional currency prefixes, and comma-decimal formatting",

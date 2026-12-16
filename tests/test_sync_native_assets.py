@@ -42,8 +42,8 @@ def test_sync_all_targets_writes_clean_trees_and_verifies_check_mode(tmp_path: P
     intel, android, ios = _make_workspace(tmp_path)
     android_assets = android / "pipeline" / "src" / "main" / "assets" / "sms_processing"
     android_vectors = android / "pipeline" / "src" / "test" / "resources" / "prefilter-vectors.json"
-    ios_assets = ios / "PocketFinancer" / "Resources" / "SmsProcessing"
-    ios_vectors = ios / "PocketFinancerTests" / "Fixtures" / "prefilter-vectors.json"
+    ios_assets = ios / "StillCent" / "Resources" / "SmsProcessing"
+    ios_vectors = ios / "StillCentTests" / "Fixtures" / "prefilter-vectors.json"
 
     # Missing destination trees fail closed under --check.
     assert sync_native_assets.sync(intel, check=True, target="all") == 1
@@ -70,7 +70,7 @@ def test_sync_detects_manifest_drift_stale_files_content_diff_and_vector_drift(
     assert sync_native_assets.sync(intel, check=False, target="all") == 0
 
     android_assets = android / "pipeline" / "src" / "main" / "assets" / "sms_processing"
-    ios_vectors = ios / "PocketFinancerTests" / "Fixtures" / "prefilter-vectors.json"
+    ios_vectors = ios / "StillCentTests" / "Fixtures" / "prefilter-vectors.json"
 
     # Stale extra file in Android tree fails check, and re-sync removes it.
     stale_file = android_assets / "stale-legacy.json"
@@ -130,10 +130,10 @@ def test_sync_rejects_crlf_bytes_in_check_mode_and_derives_policy_fields(
     manifest_path = intel / "configs" / "sms_processing" / "release-manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     by_path = {item["path"]: item["contract"] for item in manifest["artifacts"]}
-    assert by_path["prompts/sms-extractor.txt"] == "pocketfinancer.extractor-prompt/2"
-    assert by_path["prompts/apple-fm-sms-extractor.txt"] == "pocketfinancer.apple-fm-extractor-prompt/2"
-    assert by_path["grammars/sms-extractor.gbnf"] == "pocketfinancer.extractor-grammar/2"
-    assert by_path["profiles/app-catalog.json"] == "pocketfinancer.app-catalog/1"
+    assert by_path["prompts/sms-extractor.txt"] == "stillcent.extractor-prompt/2"
+    assert by_path["prompts/apple-fm-sms-extractor.txt"] == "stillcent.apple-fm-extractor-prompt/2"
+    assert by_path["grammars/sms-extractor.gbnf"] == "stillcent.extractor-grammar/2"
+    assert by_path["profiles/app-catalog.json"] == "stillcent.app-catalog/1"
 
     # Editing persistence-policy.json propagates into manifest when syncing single target.
     policy_path = intel / "configs" / "sms_processing" / "profiles" / "persistence-policy.json"
@@ -149,7 +149,7 @@ def test_sync_rejects_crlf_bytes_in_check_mode_and_derives_policy_fields(
 
 
 def test_cli_sync_native_assets_supports_target_flag(capsys: pytest.CaptureFixture[str]) -> None:
-    from pocketfinancer_sms import cli
+    from stillcent_sms import cli
 
     assert cli.main(["--repo-root", str(ROOT), "sync-native-assets", "--check", "--manifest-only", "--target", "ios"]) == 0
     assert "verified" in capsys.readouterr().out

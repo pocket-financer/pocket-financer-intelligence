@@ -1,12 +1,12 @@
 {
-  "contract": "pocketfinancer.contract-release-manifest/1",
-  "release_id": "pocketfinancer.alert-pipeline/2",
+  "contract": "stillcent.contract-release-manifest/1",
+  "release_id": "stillcent.alert-pipeline/2",
   "duplicate_window_ms": 300000,
   "routing_policy": {
-    "policy_contract": "pocketfinancer.persistence-policy/2",
-    "processing_config_contract": "pocketfinancer.alert-pipeline/2",
-    "review_contract": "pocketfinancer.review-case/2",
-    "processing_result_contract": "pocketfinancer.processing-result/3",
+    "policy_contract": "stillcent.persistence-policy/2",
+    "processing_config_contract": "stillcent.alert-pipeline/2",
+    "review_contract": "stillcent.review-case/2",
+    "processing_result_contract": "stillcent.processing-result/3",
     "complete_posted": "transactions",
     "exception": "review",
     "duplicate": "review",
@@ -28,103 +28,103 @@
   "artifacts": [
     {
       "path": "grammars/sms-extractor.gbnf",
-      "contract": "pocketfinancer.extractor-grammar/2",
+      "contract": "stillcent.extractor-grammar/2",
       "sha256": "ea57b32f71d75bd5ae0def1f6b5d71532a93c5614cc780dacbbf90f93de3181d"
     },
     {
       "path": "profiles/account-resolution.json",
-      "contract": "pocketfinancer.account-resolution-profile/2",
-      "sha256": "775303f365c2a03fb94ef67b541116852937110fd8421acb846f01d3962863e6"
+      "contract": "stillcent.account-resolution-profile/2",
+      "sha256": "99a4638f81819e0c63d13586385bf2a09b61196d2cb78346c88a073c9c5a19ef"
     },
     {
       "path": "profiles/app-catalog.json",
-      "contract": "pocketfinancer.app-catalog/1",
-      "sha256": "24ba4027e5b00edda63a22048cec757f2c48c6f91d79e0add9055e6a219dc88a"
+      "contract": "stillcent.app-catalog/1",
+      "sha256": "21d83e140970e75da8be3014b2d52e523937a580861aa519e7d71d0f55dc6c5f"
     },
     {
       "path": "profiles/core-en.json",
-      "contract": "pocketfinancer.analyzer-profile/1",
-      "sha256": "29a4b6f5dd6e98797b6e1bb48a3aadb9e91fe59f7444c3d994c5468c72260c1e"
+      "contract": "stillcent.analyzer-profile/1",
+      "sha256": "7c9b09477bf9941e56b71b24324af0424e7420064e516cfafb8fd4297bdf909b"
     },
     {
       "path": "profiles/currency.json",
-      "contract": "pocketfinancer.supported-currencies/1",
-      "sha256": "94fa159566f49ba8eb61e3c76b5a325b75b32bac73a866988d26e64b15741ac1"
+      "contract": "stillcent.supported-currencies/1",
+      "sha256": "a0ba5f8f5ec7cd441fb569f39bd627180aa7311611350e39d1dadfaa1e54757a"
     },
     {
       "path": "profiles/extractor-validation.json",
-      "contract": "pocketfinancer.extractor-validation-profile/1",
-      "sha256": "dcb681af9dd9a5dad478c64c752a392a7dafb5992cac435d075d4d8e6f2e45f3"
+      "contract": "stillcent.extractor-validation-profile/1",
+      "sha256": "4ae6e35fdf91091a49e6f4a86216b11a4d093f991738f04601b8c3355aa94a26"
     },
     {
       "path": "profiles/india.json",
-      "contract": "pocketfinancer.analyzer-profile/1",
-      "sha256": "1cb1a4d7431bb9fe141aa90d45bb3820a115942123668eb4efd6522a73ed0156"
+      "contract": "stillcent.analyzer-profile/1",
+      "sha256": "82cb2cd5f9f77035679bf3dbae94d47fd918b1adc656621d1de6c53829c62309"
     },
     {
       "path": "profiles/persistence-policy.json",
-      "contract": "pocketfinancer.persistence-policy/2",
-      "sha256": "8ba6f01e0277147d5873d9f9fa80c07f0b690a85986cb56e4847e62f33bcd745"
+      "contract": "stillcent.persistence-policy/2",
+      "sha256": "ce945014ff863f1a92089e00be1292959fc25afe471695c801f6e4907d66389f"
     },
     {
       "path": "profiles/reason-codes.json",
-      "contract": "pocketfinancer.reason-code-registry/1",
-      "sha256": "11698aef623017f2f67b10bd2bc0f9bb4015082e8d2a53b35654de3637757f97"
+      "contract": "stillcent.reason-code-registry/1",
+      "sha256": "ca08cc72b263d65408d65c69769e278f833a35b7d81f05af701151de6ae50146"
     },
     {
       "path": "prompts/apple-fm-sms-extractor.txt",
-      "contract": "pocketfinancer.apple-fm-extractor-prompt/2",
-      "sha256": "431d8d4ecd0a4d6c09ebb4321a6f46e4134a5a9e62dac193efab07f029c0ba9f"
+      "contract": "stillcent.apple-fm-extractor-prompt/2",
+      "sha256": "1eac9a6a1aec5a28515da1d1026645680fd94c85610df171e5eed73317b2e41d"
     },
     {
       "path": "prompts/sms-extractor.txt",
-      "contract": "pocketfinancer.extractor-prompt/2",
-      "sha256": "f061ea0198d8eddcb3863d7a4b0bb659c7a6c66f7124b1b1165acf8fd189403f"
+      "contract": "stillcent.extractor-prompt/2",
+      "sha256": "7f80e3acbc50a0b6fb09dd0f58c56cae801859cd39ac20b25679ad0362b58b43"
     },
     {
       "path": "schemas/apple-fm-flat.schema.json",
-      "contract": "pocketfinancer.apple-fm-flat/2",
-      "sha256": "1149b4ab386270c763d03e16ad778243650141eaa0c846f07c3004da3cab13c8"
+      "contract": "stillcent.apple-fm-flat/2",
+      "sha256": "37905066cdc3486ae914832cb848e10548d688228959f919290eb2b8f45db567"
     },
     {
       "path": "schemas/processing-config.schema.json",
-      "contract": "pocketfinancer.processing-config/1",
-      "sha256": "41fb2cd79f3a86554a684df78f0e91095760e638518eb24fdb623e9dc9d73d90"
+      "contract": "stillcent.processing-config/1",
+      "sha256": "93dcdd05547e904b6b955cc321c1c81ad6d810747c50084eb7fb6ee543dae97e"
     },
     {
       "path": "schemas/processing-result.schema.json",
-      "contract": "pocketfinancer.processing-result/3",
-      "sha256": "f6496ff69548a47ab5114ef0fb7264f45ba045c73c9203ed683e42cb206e2dd8"
+      "contract": "stillcent.processing-result/3",
+      "sha256": "1a38eab921fd57099c8c521f18d433e82c8ee2d772d182c5b216b2d9df508603"
     },
     {
       "path": "schemas/processing-trace.schema.json",
-      "contract": "pocketfinancer.processing-trace/3",
-      "sha256": "8d7c5ceebe19c465c3a5984f8c7253b6829d19a46a3e70452d54518b9d6b1c4c"
+      "contract": "stillcent.processing-trace/3",
+      "sha256": "3ca5c1b06be2996b81048b2d881494b7a7b6b73943e28f7b899ce70c5580af43"
     },
     {
       "path": "schemas/review-case.schema.json",
-      "contract": "pocketfinancer.review-case/2",
-      "sha256": "01cb40d1cf1efd49055d57f3937e967761f2f04a9a0c16294b6abbc50b59f1b1"
+      "contract": "stillcent.review-case/2",
+      "sha256": "555374f90fcf967426fc6868a554a68f1040544a40043f6a37d1fd79b51f1e0e"
     },
     {
       "path": "schemas/sms-analysis.schema.json",
-      "contract": "pocketfinancer.alert-analysis/3",
-      "sha256": "a31a8152e4b62154b79a476f495bdb651d415762b336803589c8620f7712feab"
+      "contract": "stillcent.alert-analysis/3",
+      "sha256": "def03a158da8116085471ac3c942f14f73f95f76fdac05cf8eef0427bb258ce9"
     },
     {
       "path": "schemas/sms-extractor-input.schema.json",
-      "contract": "pocketfinancer.alert-extractor-input/2",
-      "sha256": "f8c9d8fc61dd5328ea2bfada00001343ba19bd6e04b7cc60e4cdc4ccd67f7eef"
+      "contract": "stillcent.alert-extractor-input/2",
+      "sha256": "dac705a88e0fa8e45fbca31f7a5021ad83dc863a506b8573ffd3d44867d7f9e1"
     },
     {
       "path": "schemas/sms-extractor.schema.json",
-      "contract": "pocketfinancer.alert-extractor/2",
-      "sha256": "0de300bc425c57ab972b04acc956b5309afa818e1cf4fda32f7948834eae0bb1"
+      "contract": "stillcent.alert-extractor/2",
+      "sha256": "852d8dfa24db9c843b54c76813423853b51d78b46c86ad10376e43afbfd29f7d"
     },
     {
       "path": "schemas/user-feedback.schema.json",
-      "contract": "pocketfinancer.user-feedback/3",
-      "sha256": "8e902e1111f1f5c15fa8487895f83035e33a5048b50252a9c557e24f449d4fc2"
+      "contract": "stillcent.user-feedback/3",
+      "sha256": "547e152ddd57323be845f716d4cb8f3520c9a23fc2c12e89dd733b312cdf300b"
     }
   ]
 }

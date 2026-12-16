@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.processing-result/3",
+  "$id": "stillcent.processing-result/3",
   "title": "Host-Normalized SLM-Primary SMS Processing Result V3",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "status", "recognition_decision", "semantic_result", "receipt_timestamp", "account_resolution", "duplicate_assessment", "automatic_persistence", "reason_codes"],
   "properties": {
-    "contract": {"const": "pocketfinancer.processing-result/3"},
+    "contract": {"const": "stillcent.processing-result/3"},
     "status": {"enum": ["bypassed", "tombstoned_excluded", "tombstoned_none", "not_posted", "review", "interrupted", "eligible", "blocked"]},
     "recognition_decision": {"type": ["string", "null"], "enum": [null, "none", "abstain", "posted"]},
     "semantic_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/semantic_result"}]},
@@ -87,8 +87,8 @@
         "matched_alias_hash": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
         "provenance": {
           "enum": [
-            "pocketfinancer.account-resolution-profile/1",
-            "pocketfinancer.account-resolution-profile/2"
+            "stillcent.account-resolution-profile/1",
+            "stillcent.account-resolution-profile/2"
           ]
         }
       }

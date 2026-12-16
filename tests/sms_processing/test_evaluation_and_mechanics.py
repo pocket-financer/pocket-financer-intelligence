@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from pocketfinancer_sms import cli, evaluation
-from pocketfinancer_sms.account_resolution import DUPLICATE_WINDOW_MS
-from pocketfinancer_sms.admission import admission_action
-from pocketfinancer_sms.evaluation import (
+from stillcent_sms import cli, evaluation
+from stillcent_sms.account_resolution import DUPLICATE_WINDOW_MS
+from stillcent_sms.admission import admission_action
+from stillcent_sms.evaluation import (
     AppleFMProvider,
     EvaluationInterrupted,
     ExtractorEvaluationError,
@@ -26,9 +26,9 @@ from pocketfinancer_sms.evaluation import (
     evaluate_apple_foundation_models,
     evaluate_extractor,
 )
-from pocketfinancer_sms.extractor import APPLE_FLAT_FIELDS
-from pocketfinancer_sms.prefilter import prefilter
-from pocketfinancer_sms.provenance import PrivateArtifactError
+from stillcent_sms.extractor import APPLE_FLAT_FIELDS
+from stillcent_sms.prefilter import prefilter
+from stillcent_sms.provenance import PrivateArtifactError
 
 
 ROOT = Path(__file__).resolve().parents[2]

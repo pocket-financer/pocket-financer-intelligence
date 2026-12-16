@@ -1,15 +1,17 @@
-# Pocket Financer Intelligence
+# StillCent Intelligence
 
-[![CI](https://github.com/pocket-financer/pocket-financer-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/pocket-financer/pocket-financer-intelligence/actions/workflows/ci.yml)
+> **StillCent — On-device money tracking. No logging. No cloud. Every cent.**
+
+[![CI](https://github.com/stillcent/stillcent-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/stillcent/stillcent-intelligence/actions/workflows/ci.yml)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Pipeline Contract](https://img.shields.io/badge/contract-sms--pipeline%2F1-2E7D32)](configs/sms_processing/release-manifest.json)
 
-`pocket-financer-intelligence` is the canonical owner of PocketFinancer's
+`stillcent-intelligence` is the canonical owner of StillCent's
 platform-neutral SMS processing contracts, deterministic Python reference
 pipeline, native asset synchronization, evaluation harness, and local encrypted
 annotation workbench. Native mobile implementations live in
-[pocket-financer-android](https://github.com/pocket-financer/pocket-financer-android)
-and [pocket-financer-ios](https://github.com/pocket-financer/pocket-financer-ios).
+[stillcent-android](https://github.com/stillcent/stillcent-android)
+and [stillcent-ios](https://github.com/stillcent/stillcent-ios).
 
 On-device small language models (GGUF via `llama.cpp` on Android and Apple
 Foundation Models on iOS) perform classification and direct grounded field
@@ -51,7 +53,7 @@ configs/sms_processing/
   profiles/               Currency, analyzer, validation, account, persistence & reason profiles
   schemas/                JSON Schemas for pipeline, extractor, trace, feedback, label, review
   evaluations/            Model-quality evaluation cohort & lane manifest
-src/pocketfinancer_sms/   Python reference pipeline, corpus builder, evaluators, workbench
+src/stillcent_sms/        Python reference pipeline, corpus builder, evaluators, workbench
 scripts/                  CLI entry points, native asset sync, repo safety & WSL setup
 tests/                    Contract, prefilter, analyzer, pipeline, eval, workbench & guard suites
 DATA/                     Grandfathered 203-row regression fixture & legacy GGUF benchmark task
@@ -122,7 +124,7 @@ ignored `PRIVATE_DATA/sms_processing/`.
 
 Future model-agnostic fine-tuning will build directly on the SQLCipher workbench
 corpus using committed `CanonicalLabelV2` labels projected to
-`pocketfinancer.sms-extractor/1` targets via `project_extractor_target(...)`,
+`stillcent.sms-extractor/1` targets via `project_extractor_target(...)`,
 preserving strict template-component-disjoint pool isolation.
 
 ## Privacy and evaluation rules

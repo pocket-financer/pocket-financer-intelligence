@@ -9,8 +9,8 @@ paths. State what is deliberately unchanged. -->
 
 ## Cross-repo and contract alignment
 
-<!-- Note any impact on `release-manifest.json`, `pocket-financer-android`,
-`pocket-financer-ios`, `prefilter-vectors.json`, dataset roles, or runtime
+<!-- Note any impact on `release-manifest.json`, `stillcent-android`,
+`stillcent-ios`, `prefilter-vectors.json`, dataset roles, or runtime
 parity. Write "Not applicable" when unchanged. -->
 
 ## Verification

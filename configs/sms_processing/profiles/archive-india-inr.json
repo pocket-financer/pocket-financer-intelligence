@@ -1,5 +1,5 @@
 {
-  "contract": "pocketfinancer.corpus-run/1",
+  "contract": "stillcent.corpus-run/1",
   "run_name": "private-archive-india-inr",
   "source_path": "all_sms.json",
   "expected_source_rows": 17830,

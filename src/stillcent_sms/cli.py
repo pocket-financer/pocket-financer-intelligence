@@ -29,7 +29,7 @@ from .workbench.web import WorkbenchWebServer
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="PocketFinancer local SMS processing tools")
+    parser = argparse.ArgumentParser(description="StillCent local SMS processing tools")
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     subparsers = parser.add_subparsers(dest="command", required=True)
 

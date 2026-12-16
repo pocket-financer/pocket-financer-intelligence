@@ -11,10 +11,10 @@ The workstation WSL2 Ubuntu Python 3.11 environment lives at:
 ### Running verification checks against the Windows workspace checkout
 
 From WSL Ubuntu, run safety, manifest, Ruff, ShellCheck, and pytest directly on
-`/mnt/d/Personal_Projects/pocket-financer/pocket-financer-intelligence`:
+`/mnt/d/Personal_Projects/stillcent/stillcent-intelligence`:
 
 ```bash
-cd /mnt/d/Personal_Projects/pocket-financer/pocket-financer-intelligence
+cd /mnt/d/Personal_Projects/stillcent/stillcent-intelligence
 PY=/home/tojinotzenin/pF_slm_selection/.venv/bin/python
 
 "$PY" scripts/check_repo_safety.py

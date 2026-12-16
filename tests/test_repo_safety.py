@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
         ("candidate.jsonl", "raw export"),
         ("scripts/example.py.orig", "patch backup"),
         ("scripts/example.py~", "patch backup"),
-        ("pocketfinancer_v2_datasets.zip", "archive"),
+        ("stillcent_v2_datasets.zip", "archive"),
         ("private/archive.tar.gz", "archive"),
         ("docs/.DS_Store", "operating-system metadata"),
         ("docs/Thumbs.db", "operating-system metadata"),

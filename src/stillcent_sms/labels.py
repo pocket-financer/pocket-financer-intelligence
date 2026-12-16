@@ -153,7 +153,7 @@ class LabelValidationError(ValueError):
 
 
 def validate_canonical_label(label: CanonicalLabel, source: str) -> None:
-    if label.contract != "pocketfinancer.canonical-label/1":
+    if label.contract != "stillcent.canonical-label/1":
         raise LabelValidationError("label_contract_invalid")
     if label.revision < 1 or label.created_at_epoch_ms < 0:
         raise LabelValidationError("label_provenance_invalid")
@@ -304,10 +304,10 @@ class CanonicalLabelV2:
     reviewer_id: str
     created_at_epoch_ms: int
     supersedes_revision: int | None = None
-    contract: str = "pocketfinancer.canonical-label/2"
+    contract: str = "stillcent.canonical-label/2"
 
     def __post_init__(self) -> None:
-        if self.contract != "pocketfinancer.canonical-label/2":
+        if self.contract != "stillcent.canonical-label/2":
             raise LabelValidationError("label_contract_invalid")
         if not self.label_id or not self.source_id or not self.reviewer_id:
             raise LabelValidationError("label_identity_missing")

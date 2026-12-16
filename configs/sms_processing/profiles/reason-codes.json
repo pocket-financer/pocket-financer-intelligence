@@ -1,5 +1,5 @@
 {
-  "contract": "pocketfinancer.reason-code-registry/1",
+  "contract": "stillcent.reason-code-registry/1",
   "legacy_meanings_frozen": true,
   "unknown_safety_code_policy": "retain_review",
   "namespaces": [

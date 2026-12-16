@@ -8,17 +8,17 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from pocketfinancer_sms.account_resolution import (
+from stillcent_sms.account_resolution import (
     ResolutionStatus,
     normalize_account_alias,
 )
-from pocketfinancer_sms.analyzer import (
+from stillcent_sms.analyzer import (
     ANALYSIS_CONTRACT_V3,
     ANALYZER_BEHAVIOR_V3,
     DeterministicSmsAnalyzer,
 )
-from pocketfinancer_sms.currency import ISO_MINOR_UNITS, CurrencyContext, parse_money
-from pocketfinancer_sms.extractor import (
+from stillcent_sms.currency import ISO_MINOR_UNITS, CurrencyContext, parse_money
+from stillcent_sms.extractor import (
     APPLE_FLAT_FIELDS,
     EXTRACTOR_CONTRACT,
     EXTRACTOR_INPUT_CONTRACT,
@@ -29,10 +29,10 @@ from pocketfinancer_sms.extractor import (
     parse_and_normalize_extraction,
     project_apple_fm_flat_output,
 )
-from pocketfinancer_sms.prefilter import POLICY_ID as PREFILTER_POLICY_ID
-from pocketfinancer_sms.prefilter import prefilter
-from pocketfinancer_sms.processing import ExtractionCoordinator
-from pocketfinancer_sms.reconciliation import (
+from stillcent_sms.prefilter import POLICY_ID as PREFILTER_POLICY_ID
+from stillcent_sms.prefilter import prefilter
+from stillcent_sms.processing import ExtractionCoordinator
+from stillcent_sms.reconciliation import (
     AccountKind,
     CrossSourceMerger,
     EmbeddedTimeCue,
@@ -46,7 +46,7 @@ from pocketfinancer_sms.reconciliation import (
     resolve_or_create_catalog_account,
     should_upgrade_account,
 )
-from pocketfinancer_sms.types import CandidateKind, CurrencyProvenance, TimestampProvenance
+from stillcent_sms.types import CandidateKind, CurrencyProvenance, TimestampProvenance
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -182,7 +182,7 @@ def test_dual_currency_fx_accepts_primary_span_and_rejects_multi_number_span() -
 
 
 def test_prefilter_v2_redacted_group_summary_and_currency_neutral_rules() -> None:
-    assert PREFILTER_POLICY_ID == "pocketfinancer.alert-prefilter/2"
+    assert PREFILTER_POLICY_ID == "stillcent.alert-prefilter/2"
     assert prefilter("Sensitive notification content hidden") == ("exclude", "os_sensitive_redacted") or prefilter("Sensitive notification content hidden").reason == "os_sensitive_redacted"
     assert prefilter("[Chase]\nSensitive notification content hidden").reason == "os_sensitive_redacted"
     assert prefilter("[Google Pay]\n3 new notifications").reason == "notification_group_summary"
@@ -763,7 +763,7 @@ def test_four_signal_cross_source_merger_and_human_edit_preservation() -> None:
 
 def test_app_catalog_and_global_alerts_evaluation_corpus() -> None:
     catalog = json.loads((CONFIGS / "profiles" / "app-catalog.json").read_text(encoding="utf-8"))
-    assert catalog["contract"] == "pocketfinancer.app-catalog/1"
+    assert catalog["contract"] == "stillcent.app-catalog/1"
     apps = catalog["apps"]
     assert len(apps) >= 50
     ids = [app["app_id"] for app in apps]

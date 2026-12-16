@@ -6,23 +6,23 @@ from decimal import localcontext
 
 import pytest
 
-from pocketfinancer_sms.analyzer import (
+from stillcent_sms.analyzer import (
     ANALYSIS_CONTRACT_V1,
     ANALYSIS_CONTRACT_V2,
     DeterministicSmsAnalyzer,
 )
-from pocketfinancer_sms.currency import (
+from stillcent_sms.currency import (
     MAX_SIGNED_64,
     CurrencyContext,
     parse_money,
 )
-from pocketfinancer_sms.profiles import CORE_EN, INDIA, resolve_profiles
-from pocketfinancer_sms.structural_text import (
+from stillcent_sms.profiles import CORE_EN, INDIA, resolve_profiles
+from stillcent_sms.structural_text import (
     build_structural_view,
     clause_for_span,
     split_clauses,
 )
-from pocketfinancer_sms.types import (
+from stillcent_sms.types import (
     Analysis,
     CandidateKind,
     CurrencyProvenance,
@@ -188,7 +188,7 @@ def test_analyzer_validation_guards_bare_amounts_and_from_dict_tampering() -> No
     serialized = bare.to_dict()
     with pytest.raises(ValueError, match="fingerprint"):
         Analysis.from_dict(serialized, source=bare_source + " ")
-    bad_contract = {**serialized, "contract": "pocketfinancer.sms-analysis/99"}
+    bad_contract = {**serialized, "contract": "stillcent.sms-analysis/99"}
     with pytest.raises(ValueError, match="unsupported"):
         Analysis.from_dict(bad_contract, source=bare_source)
 

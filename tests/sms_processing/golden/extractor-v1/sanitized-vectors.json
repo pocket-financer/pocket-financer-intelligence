@@ -17,7 +17,7 @@
     {
       "id": "combining_mark_conflicting_advice",
       "sms_body": "Cafe\u0301 INR 42.00 credited to account XX4321.",
-      "advisory_evidence": [{"kind": "amount", "source_span": {"start_scalar": 6, "end_scalar": 9, "text": "INR"}, "clause": "wrong hint", "suggested_interpretation": {"value": "999.00"}, "provenance": {"candidate_id": "amt_deadbeef0000", "analyzer_kind": "candidate"}, "analyzer_version": "pocketfinancer.sms-analysis/2"}],
+      "advisory_evidence": [{"kind": "amount", "source_span": {"start_scalar": 6, "end_scalar": 9, "text": "INR"}, "clause": "wrong hint", "suggested_interpretation": {"value": "999.00"}, "provenance": {"candidate_id": "amt_deadbeef0000", "analyzer_kind": "candidate"}, "analyzer_version": "stillcent.sms-analysis/2"}],
       "model_output": {
         "decision": "posted",
         "amount": {"value": "42.00", "currency": "INR", "evidence": {"start_scalar": 6, "end_scalar": 15, "text": "INR 42.00"}},

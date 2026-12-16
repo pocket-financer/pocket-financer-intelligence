@@ -64,8 +64,8 @@ from .provenance import (
 from .types import Analysis, CandidateKind, TimestampProvenance
 
 
-EVALUATION_CONTRACT = "pocketfinancer.sms-extractor-evaluation/2"
-SCORING_VERSION = "pocketfinancer.sms-model-quality-scoring/2"
+EVALUATION_CONTRACT = "stillcent.sms-extractor-evaluation/2"
+SCORING_VERSION = "stillcent.sms-model-quality-scoring/2"
 RUN_CONTRACT = "synthetic-stateful-pipeline/1"
 SUITE_MANIFEST_PATH = Path("configs/sms_processing/evaluations/model-quality.json")
 PROMPT_PATH = Path("configs/sms_processing/prompts/sms-extractor.txt")
@@ -257,7 +257,7 @@ def evaluate_extractor(
         "account_catalog_sha256": catalog_hash,
         "suite_manifest_sha256": manifest_hash,
         "evaluator_sha256": file_sha256(Path(__file__)),
-        "strict_parser_sha256": file_sha256(root / "src/pocketfinancer_sms/extractor.py"),
+        "strict_parser_sha256": file_sha256(root / "src/stillcent_sms/extractor.py"),
     }
     inference = {
         "n_ctx": n_ctx,
@@ -518,7 +518,7 @@ def _evaluate_apple_locked(
             "schema_sha256": file_sha256(schema_path),
             "account_catalog_sha256": catalog_hash,
             "evaluator_sha256": file_sha256(Path(__file__)),
-            "strict_parser_sha256": file_sha256(root / "src/pocketfinancer_sms/extractor.py"),
+            "strict_parser_sha256": file_sha256(root / "src/stillcent_sms/extractor.py"),
             "strict_extractor_schema_sha256": file_sha256(root / SCHEMA_PATH),
         },
         "inference": {
@@ -846,11 +846,11 @@ def _load_evaluation_manifest(root: Path, suite: str) -> tuple[dict[str, Any], s
         )
         cohort = manifest["cohorts"][suite]
         if (
-            manifest["contract"] != "pocketfinancer.sms-model-quality-suite/1"
+            manifest["contract"] != "stillcent.sms-model-quality-suite/1"
             or manifest["evaluation_version"] != EVALUATION_CONTRACT
             or manifest["scoring_version"] != SCORING_VERSION
             or manifest["semantic_contract"]
-            not in {"pocketfinancer.sms-extractor/1", "pocketfinancer.alert-extractor/2"}
+            not in {"stillcent.sms-extractor/1", "stillcent.alert-extractor/2"}
         ):
             raise ValueError("unsupported suite manifest")
         lanes = manifest["lanes"]
@@ -1215,7 +1215,7 @@ def _direct_gold(value: Any, source: str, primary_currency: str) -> dict[str, An
 
 
 def _canonical_gold(value: Mapping[str, Any], source: str) -> dict[str, Any]:
-    if value.get("contract") == "pocketfinancer.canonical-label/2":
+    if value.get("contract") == "stillcent.canonical-label/2":
         decision = str(value.get("decision", ""))
         if decision in {"none", "abstain"}:
             return {"decision": decision}

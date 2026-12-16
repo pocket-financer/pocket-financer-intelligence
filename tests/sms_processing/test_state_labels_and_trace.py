@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from pocketfinancer_sms.configuration import (
+from stillcent_sms.configuration import (
     APPLE_PROMPT_VERSION,
     PIPELINE_CONTRACT,
     AssetBinding,
@@ -17,13 +17,13 @@ from pocketfinancer_sms.configuration import (
     RolloutMode,
     WireTransport,
 )
-from pocketfinancer_sms.extractor import SourceSpan
-from pocketfinancer_sms.feedback import (
+from stillcent_sms.extractor import SourceSpan
+from stillcent_sms.feedback import (
     FieldRevisionProvenance,
     FieldRevisionV3,
     UserFeedbackEventV3,
 )
-from pocketfinancer_sms.labels import (
+from stillcent_sms.labels import (
     CanonicalDecision,
     CanonicalLabelV2,
     EventState,
@@ -34,9 +34,9 @@ from pocketfinancer_sms.labels import (
     project_extractor_target,
     validate_canonical_label_v2,
 )
-from pocketfinancer_sms.processing import ReviewCase, ReviewUserRevision
-from pocketfinancer_sms.trace import ProcessingTraceV3, TraceEventV3
-from pocketfinancer_sms.types import Direction, TimestampProvenance
+from stillcent_sms.processing import ReviewCase, ReviewUserRevision
+from stillcent_sms.trace import ProcessingTraceV3, TraceEventV3
+from stillcent_sms.types import Direction, TimestampProvenance
 
 
 OP_ID = "11111111-1111-4111-8111-111111111111"
@@ -91,7 +91,7 @@ def _config() -> ProcessingConfigSnapshot:
         admission_epoch_ms=1_700_000_000_000,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/2",
+        analyzer_behavior_version="stillcent.structural-sms-analyzer/2",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(
@@ -182,7 +182,7 @@ def test_processing_config_hashing_immutability_and_runtime_guards() -> None:
     with pytest.raises(ValueError, match="release provenance"):
         replace(config, release_id="native-integration-v2")
     with pytest.raises(ValueError, match="analyzer provenance"):
-        replace(config, analyzer_behavior_version="pocketfinancer.structural-sms-analyzer/1")
+        replace(config, analyzer_behavior_version="stillcent.structural-sms-analyzer/1")
     with pytest.raises(ValueError, match="parent operation"):
         replace(config, trigger=ProcessingTrigger.RETRY, parent_operation_id=None)
     with pytest.raises(ValueError, match="own parent"):
@@ -414,7 +414,7 @@ def test_processing_trace_v3_hash_chain_and_stage_validation() -> None:
         owner_generation=1,
         events=(first,),
     )
-    assert trace.contract == "pocketfinancer.processing-trace/3"
+    assert trace.contract == "stillcent.processing-trace/3"
     assert len(trace.trace_hash) == 64
     assert trace.trace_hash != shorter.trace_hash
 

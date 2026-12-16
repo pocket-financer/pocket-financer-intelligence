@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.alert-extractor-input/2",
-  "title": "PocketFinancer Direct Alert Extractor Input V2",
+  "$id": "stillcent.alert-extractor-input/2",
+  "title": "StillCent Direct Alert Extractor Input V2",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,8 +18,8 @@
     "output_rules"
   ],
   "properties": {
-    "contract": {"const": "pocketfinancer.alert-extractor-input/2"},
-    "output_contract": {"const": "pocketfinancer.alert-extractor/2"},
+    "contract": {"const": "stillcent.alert-extractor-input/2"},
+    "output_contract": {"const": "stillcent.alert-extractor/2"},
     "message": {"type": "string", "minLength": 1},
     "sender_family": {"type": "string", "minLength": 1},
     "source_channel": {"enum": ["sms", "app_notification", "email_notification"]},
@@ -84,7 +84,7 @@
           ]
         },
         "analyzer_version": {
-          "enum": ["pocketfinancer.sms-analysis/2", "pocketfinancer.alert-analysis/3"]
+          "enum": ["stillcent.sms-analysis/2", "stillcent.alert-analysis/3"]
         }
       }
     }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.corpus-record/1",
+  "$id": "stillcent.corpus-record/1",
   "title": "Private Canonical Corpus Record",
   "type": "object",
   "additionalProperties": false,
@@ -9,7 +9,7 @@
     "grouping", "pool", "review_state", "provenance"
   ],
   "properties": {
-    "contract": {"const": "pocketfinancer.corpus-record/1"},
+    "contract": {"const": "stillcent.corpus-record/1"},
     "source_id": {"type": "string", "pattern": "^src_[0-9a-f]{32}$"},
     "source": {
       "type": "object",
@@ -35,7 +35,7 @@
         "candidates", "cues", "reason_codes", "metadata"
       ],
       "properties": {
-        "contract": {"const": "pocketfinancer.sms-analysis/1"},
+        "contract": {"const": "stillcent.sms-analysis/1"},
         "analysis_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
         "source_fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "profile_id": {"type": "string", "minLength": 1},

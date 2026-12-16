@@ -1,5 +1,5 @@
 {
-  "contract": "pocketfinancer.persistence-policy/2",
+  "contract": "stillcent.persistence-policy/2",
   "default_rollout_mode": "automatic",
   "automatic_persistence_enabled": true,
   "complete_posted_destination": "transactions",
@@ -12,8 +12,8 @@
   "retain_rejected_body": false,
   "transaction_write": "atomic_with_operation_settlement",
   "retry_behavior": "new_operation_with_parent_operation_id",
-  "review_contract": "pocketfinancer.review-case/2",
-  "processing_result_contract": "pocketfinancer.processing-result/3",
+  "review_contract": "stillcent.review-case/2",
+  "processing_result_contract": "stillcent.processing-result/3",
   "requires_unique_existing_account": false,
   "requires_clear_duplicate_assessment": true,
   "allows_automatic_account_creation": true,

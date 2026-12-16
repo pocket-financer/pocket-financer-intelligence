@@ -36,13 +36,13 @@ from .types import (
 )
 
 
-ANALYSIS_CONTRACT_V1 = "pocketfinancer.sms-analysis/1"
-ANALYSIS_CONTRACT_V2 = "pocketfinancer.sms-analysis/2"
-ANALYSIS_CONTRACT_V3 = "pocketfinancer.alert-analysis/3"
+ANALYSIS_CONTRACT_V1 = "stillcent.sms-analysis/1"
+ANALYSIS_CONTRACT_V2 = "stillcent.sms-analysis/2"
+ANALYSIS_CONTRACT_V3 = "stillcent.alert-analysis/3"
 # Backward-compatible name used by historical corpus code and tests.
 ANALYSIS_CONTRACT = ANALYSIS_CONTRACT_V1
-ANALYZER_BEHAVIOR_V2 = "pocketfinancer.structural-sms-analyzer/2"
-ANALYZER_BEHAVIOR_V3 = "pocketfinancer.structural-alert-analyzer/3"
+ANALYZER_BEHAVIOR_V2 = "stillcent.structural-sms-analyzer/2"
+ANALYZER_BEHAVIOR_V3 = "stillcent.structural-alert-analyzer/3"
 
 _WESTERN_INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
 _LAKH_INTEGER = r"(?:\d{1,3}(?:,\d{2})+,\d{3})"

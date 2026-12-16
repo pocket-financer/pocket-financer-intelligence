@@ -1,25 +1,25 @@
 {
-  "contract": "pocketfinancer.sms-model-quality-suite/1",
-  "evaluation_version": "pocketfinancer.sms-extractor-evaluation/2",
-  "scoring_version": "pocketfinancer.sms-model-quality-scoring/2",
-  "semantic_contract": "pocketfinancer.alert-extractor/2",
+  "contract": "stillcent.sms-model-quality-suite/1",
+  "evaluation_version": "stillcent.sms-extractor-evaluation/2",
+  "scoring_version": "stillcent.sms-model-quality-scoring/2",
+  "semantic_contract": "stillcent.alert-extractor/2",
   "cohorts": {
     "synthetic": {
-      "version": "pocketfinancer.synthetic-sms-extractor-cohort/1",
+      "version": "stillcent.synthetic-sms-extractor-cohort/1",
       "path": "tests/sms_processing/fixtures/extractor/synthetic-suite.jsonl",
       "sha256": "b032be67e1ed5692cc2b200a8eea2c326e785ecf6bc9b8c4e33440a5053d9ed2",
       "expected_labels": "gold field in every declared JSONL case",
       "protected_pool_policy": "invented fixtures only; no private messages"
     },
     "grandfathered": {
-      "version": "pocketfinancer.grandfathered-sms-regression/1",
+      "version": "stillcent.grandfathered-sms-regression/1",
       "path": "DATA/extraction_ds.jsonl",
       "sha256": "fec483b11cf458212b6a636f508632649790beacc91050efdd52abb2b590d44e",
       "expected_labels": "legacy expected field; regression only, never fresh test",
       "protected_pool_policy": "local regression only; never production evidence"
     },
     "private-canonical": {
-      "version": "pocketfinancer.private-canonical-revision-bound/1",
+      "version": "stillcent.private-canonical-revision-bound/1",
       "path": "PRIVATE_DATA/sms_processing",
       "sha256": null,
       "expected_labels": "revision-bound submitted or adjudicated canonical labels",
@@ -37,16 +37,16 @@
   },
   "lanes": {
     "android_target_gguf": {
-      "prompt_version": "pocketfinancer.extractor-prompt/2",
-      "schema_version": "pocketfinancer.alert-extractor/2",
+      "prompt_version": "stillcent.extractor-prompt/2",
+      "schema_version": "stillcent.alert-extractor/2",
       "prompt": "configs/sms_processing/prompts/sms-extractor.txt",
       "schema": "configs/sms_processing/schemas/sms-extractor.schema.json",
       "output_contract": "direct strict extractor JSON",
       "runtime": "llama-cpp-python on WSL host with GGUF embedded chat template and optional GBNF grammar"
     },
     "apple_fm_python": {
-      "prompt_version": "pocketfinancer.apple-fm-extractor-prompt/2",
-      "schema_version": "pocketfinancer.apple-fm-flat/2",
+      "prompt_version": "stillcent.apple-fm-extractor-prompt/2",
+      "schema_version": "stillcent.apple-fm-flat/2",
       "prompt": "configs/sms_processing/prompts/apple-fm-sms-extractor.txt",
       "schema": "configs/sms_processing/schemas/apple-fm-flat.schema.json",
       "output_contract": "guided flat response mapped without repair to direct strict extractor JSON",

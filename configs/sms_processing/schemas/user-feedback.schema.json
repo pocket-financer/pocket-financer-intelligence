@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.user-feedback/3",
+  "$id": "stillcent.user-feedback/3",
   "title": "Append-Only Source-Span SMS Review Feedback V3",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "action_id", "operation_id_hash", "review_case_id_hash", "expected_review_revision", "resulting_review_revision", "action", "actor_id_hash", "field_revisions", "created_at_epoch_ms", "previous_event_hash", "canonical_label_id", "canonical_label_revision"],
   "properties": {
-    "contract": {"const": "pocketfinancer.user-feedback/3"},
+    "contract": {"const": "stillcent.user-feedback/3"},
     "action_id": {"$ref": "#/$defs/uuid"},
     "operation_id_hash": {"$ref": "#/$defs/sha256"},
     "review_case_id_hash": {"$ref": "#/$defs/sha256"},

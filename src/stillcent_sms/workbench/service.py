@@ -45,7 +45,7 @@ from .store import WorkbenchStore
 
 
 PROTECTED_POOLS = frozenset({"protected_test", "later_time_holdout"})
-V2_CONTRACT = "pocketfinancer.canonical-label/2"
+V2_CONTRACT = "stillcent.canonical-label/2"
 STANDARD_EXCLUDE_REASONS = (
     "otp_verification",
     "collect_or_mandate_request",
@@ -642,7 +642,7 @@ class WorkbenchService:
             return {
                 "convertible": True,
                 "target": target,
-                "target_contract": "pocketfinancer.sms-extractor/1",
+                "target_contract": "stillcent.sms-extractor/1",
             }
         return {
             "convertible": False,
@@ -1006,8 +1006,8 @@ def _gold_minor_units(amount_value: str, currency: str) -> int | None:
 
 
 def _validate_payload_contract(payload: dict[str, Any]) -> str:
-    contract = payload.get("contract", "pocketfinancer.canonical-label/1")
-    if contract not in {"pocketfinancer.canonical-label/1", V2_CONTRACT}:
+    contract = payload.get("contract", "stillcent.canonical-label/1")
+    if contract not in {"stillcent.canonical-label/1", V2_CONTRACT}:
         raise WorkbenchValidationError("annotation contract is unsupported")
     return contract
 
@@ -1168,7 +1168,7 @@ def _build_label(
         "payload": payload,
     }
     label = CanonicalLabel(
-        contract="pocketfinancer.canonical-label/1",
+        contract="stillcent.canonical-label/1",
         label_id="lbl_" + object_sha256(label_basis)[:24],
         source_id=source_id,
         revision=revision,
@@ -1302,7 +1302,7 @@ def _native_evidence_suggestions(
             if not isinstance(feedback, dict):
                 continue
             contract = feedback.get("contract")
-            if contract == "pocketfinancer.user-feedback/3" and isinstance(
+            if contract == "stillcent.user-feedback/3" and isinstance(
                 feedback.get("field_revisions"), list
             ):
                 for revision in feedback["field_revisions"]:
@@ -1333,7 +1333,7 @@ def _native_evidence_suggestions(
                         return suggestions
                 continue
             if (
-                contract != "pocketfinancer.user-feedback/2"
+                contract != "stillcent.user-feedback/2"
                 or not isinstance(feedback.get("field_corrections"), list)
             ):
                 continue

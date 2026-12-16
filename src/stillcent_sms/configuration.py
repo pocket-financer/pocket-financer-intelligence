@@ -13,30 +13,30 @@ from .provenance import object_sha256
 from .types import TimestampProvenance
 
 
-PIPELINE_CONTRACT = "pocketfinancer.alert-pipeline/2"
-LEGACY_PIPELINE_CONTRACT = "pocketfinancer.sms-pipeline/1"
-PERSISTENCE_POLICY_CONTRACT = "pocketfinancer.persistence-policy/2"
-EXTRACTOR_GRAMMAR_VERSION = "pocketfinancer.extractor-grammar/2"
-ANALYZER_BEHAVIOR_VERSION = "pocketfinancer.structural-alert-analyzer/3"
-APPLE_PROMPT_VERSION = "pocketfinancer.apple-fm-extractor-prompt/2"
+PIPELINE_CONTRACT = "stillcent.alert-pipeline/2"
+LEGACY_PIPELINE_CONTRACT = "stillcent.sms-pipeline/1"
+PERSISTENCE_POLICY_CONTRACT = "stillcent.persistence-policy/2"
+EXTRACTOR_GRAMMAR_VERSION = "stillcent.extractor-grammar/2"
+ANALYZER_BEHAVIOR_VERSION = "stillcent.structural-alert-analyzer/3"
+APPLE_PROMPT_VERSION = "stillcent.apple-fm-extractor-prompt/2"
 
 SUPPORTED_PIPELINE_CONTRACTS = frozenset({LEGACY_PIPELINE_CONTRACT, PIPELINE_CONTRACT})
 SUPPORTED_PERSISTENCE_POLICY_CONTRACTS = frozenset(
-    {"pocketfinancer.persistence-policy/1", PERSISTENCE_POLICY_CONTRACT}
+    {"stillcent.persistence-policy/1", PERSISTENCE_POLICY_CONTRACT}
 )
 SUPPORTED_EXTRACTOR_PROMPTS = frozenset(
     {
-        "pocketfinancer.extractor-prompt/1",
+        "stillcent.extractor-prompt/1",
         EXTRACTOR_PROMPT,
-        "pocketfinancer.apple-fm-extractor-prompt/1",
+        "stillcent.apple-fm-extractor-prompt/1",
         APPLE_PROMPT_VERSION,
     }
 )
 SUPPORTED_GRAMMAR_VERSIONS = frozenset(
-    {"pocketfinancer.extractor-grammar/1", EXTRACTOR_GRAMMAR_VERSION}
+    {"stillcent.extractor-grammar/1", EXTRACTOR_GRAMMAR_VERSION}
 )
 SUPPORTED_ANALYZER_BEHAVIORS = frozenset(
-    {"pocketfinancer.structural-sms-analyzer/2", ANALYZER_BEHAVIOR_VERSION}
+    {"stillcent.structural-sms-analyzer/2", ANALYZER_BEHAVIOR_VERSION}
 )
 
 

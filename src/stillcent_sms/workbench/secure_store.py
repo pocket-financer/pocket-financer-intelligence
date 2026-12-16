@@ -40,7 +40,7 @@ class WorkbenchKeyProvider(Protocol):
 class KeyringKeyProvider:
     """OS credential-vault provider using the optional ``keyring`` package."""
 
-    def __init__(self, service_name: str = "PocketFinancer SMS Workbench") -> None:
+    def __init__(self, service_name: str = "StillCent SMS Workbench") -> None:
         self.service_name = service_name
 
     def get_or_create_key(self, key_id: str) -> bytes:
@@ -212,7 +212,7 @@ class SecureWorkbenchStore(WorkbenchStore):
                 raise PrivateArtifactError("workbench export requires an imported corpus run")
         labels = self.selected_labels(selected_revisions)
         payload = {
-            "contract": "pocketfinancer.workbench-export-payload/2",
+            "contract": "stillcent.workbench-export-payload/2",
             "corpus_run_id": run_row[0],
             "workbench_schema_version": SCHEMA_VERSION,
             "labels": labels,
@@ -236,10 +236,10 @@ class SecureWorkbenchStore(WorkbenchStore):
                 "encrypted workbench export requires the optional cryptography package"
             ) from exc
         nonce = secrets.token_bytes(12)
-        associated_data = b"pocketfinancer.workbench-export/2"
+        associated_data = b"stillcent.workbench-export/2"
         ciphertext = aes_gcm.encrypt(nonce, plaintext, associated_data)
         envelope = {
-            "contract": "pocketfinancer.workbench-encrypted-export/2",
+            "contract": "stillcent.workbench-encrypted-export/2",
             "export_id": export_id,
             "label_count": len(labels),
             "workbench_schema_version": SCHEMA_VERSION,

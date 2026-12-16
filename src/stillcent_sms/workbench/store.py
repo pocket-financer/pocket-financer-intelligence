@@ -963,7 +963,7 @@ class WorkbenchStore:
         binding = {
             "corpus_run_id": run_id,
             "labels": values,
-            "export_contract": "pocketfinancer.workbench-export/1",
+            "export_contract": "stillcent.workbench-export/1",
             "workbench_schema_version": SCHEMA_VERSION,
         }
         export_id = object_sha256(binding)[:20]
@@ -972,7 +972,7 @@ class WorkbenchStore:
         labels_path = export_dir / "canonical_labels.jsonl"
         atomic_write_jsonl(labels_path, values)
         manifest = {
-            "contract": "pocketfinancer.workbench-export/1",
+            "contract": "stillcent.workbench-export/1",
             "export_id": export_id,
             "corpus_run_id": run_id,
             "workbench_schema_version": SCHEMA_VERSION,
@@ -1166,7 +1166,7 @@ def _validate_manifest_record(record: dict[str, Any], corpus_run_id: str) -> Non
     }
     if not required <= set(record):
         raise PrivateArtifactError("canonical manifest record is incomplete")
-    if record.get("contract") != "pocketfinancer.corpus-record/1":
+    if record.get("contract") != "stillcent.corpus-record/1":
         raise PrivateArtifactError("canonical manifest record contract is unsupported")
     if (
         not isinstance(record["provenance"], dict)

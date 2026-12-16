@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.review-case/2",
+  "$id": "stillcent.review-case/2",
   "title": "Local SMS Extraction Review Case With Partial Field Evidence",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "review_case_id", "operation_id_hash", "raw_sender", "source", "source_sha256", "receipt_timestamp", "primary_reason", "reason_codes", "furthest_stage", "analyzer_suggestions", "extractor_suggestion", "account_resolution", "field_evidence", "revision", "user_revisions", "previous_revision_hash", "revision_hash"],
   "properties": {
-    "contract": {"const": "pocketfinancer.review-case/2"},
+    "contract": {"const": "stillcent.review-case/2"},
     "review_case_id": {"type": "string", "minLength": 1},
     "operation_id_hash": {"$ref": "#/$defs/sha256"},
     "raw_sender": {"type": "string"},
@@ -64,7 +64,7 @@
             }
           ]
         },
-        "analyzer_version": {"enum": ["pocketfinancer.sms-analysis/2", "pocketfinancer.alert-analysis/3"]}
+        "analyzer_version": {"enum": ["stillcent.sms-analysis/2", "stillcent.alert-analysis/3"]}
       }
     },
     "field_evidence": {
@@ -165,7 +165,7 @@
         "account_id": {"type": ["string", "null"], "minLength": 1},
         "normalized_reference": {"type": ["string", "null"], "minLength": 1},
         "matched_alias_hash": {"oneOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
-        "provenance": {"enum": ["pocketfinancer.account-resolution-profile/1", "pocketfinancer.account-resolution-profile/2"]}
+        "provenance": {"enum": ["stillcent.account-resolution-profile/1", "stillcent.account-resolution-profile/2"]}
       }
     }
   }

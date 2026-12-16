@@ -11,8 +11,8 @@ import sys
 from typing import Any
 
 
-MANIFEST_CONTRACT = "pocketfinancer.contract-release-manifest/1"
-RELEASE_ID = "pocketfinancer.alert-pipeline/2"
+MANIFEST_CONTRACT = "stillcent.contract-release-manifest/1"
+RELEASE_ID = "stillcent.alert-pipeline/2"
 CLAIM_LEASE_MS = 120_000
 CLAIM_HEARTBEAT_MS = 15_000
 AUTOMATIC_RETRY_LIMIT = 3
@@ -51,9 +51,9 @@ IOS_ASSETS = (
 )
 MANIFEST_ARTIFACTS = tuple(dict.fromkeys((*ANDROID_ASSETS, *IOS_ASSETS)))
 NON_JSON_CONTRACTS = {
-    "prompts/sms-extractor.txt": "pocketfinancer.extractor-prompt/2",
-    "prompts/apple-fm-sms-extractor.txt": "pocketfinancer.apple-fm-extractor-prompt/2",
-    "grammars/sms-extractor.gbnf": "pocketfinancer.extractor-grammar/2",
+    "prompts/sms-extractor.txt": "stillcent.extractor-prompt/2",
+    "prompts/apple-fm-sms-extractor.txt": "stillcent.apple-fm-extractor-prompt/2",
+    "grammars/sms-extractor.gbnf": "stillcent.extractor-grammar/2",
 }
 
 
@@ -77,7 +77,7 @@ def _artifact_contract(rel_path: str, data: bytes) -> str:
         return NON_JSON_CONTRACTS[rel_path]
     payload = json.loads(data.decode("utf-8"))
     if rel_path == "schemas/apple-fm-flat.schema.json":
-        return str(payload.get("$id") or "pocketfinancer.apple-fm-flat/1")
+        return str(payload.get("$id") or "stillcent.apple-fm-flat/1")
     contract = payload.get("contract") or payload.get("$id")
     if not isinstance(contract, str) or not contract:
         raise ValueError(f"missing contract identifier in {rel_path}")
@@ -280,13 +280,13 @@ def sync(
             ios_repo = workspace_root / "pocket-financer-ios"
             _sync_tree(
                 ios_files,
-                ios_repo / "PocketFinancer" / "Resources" / "SmsProcessing",
+                ios_repo / "StillCent" / "Resources" / "SmsProcessing",
                 check=check,
                 errors=errors,
             )
             _sync_single_file(
                 prefilter_bytes,
-                ios_repo / "PocketFinancerTests" / "Fixtures" / "prefilter-vectors.json",
+                ios_repo / "StillCentTests" / "Fixtures" / "prefilter-vectors.json",
                 check=check,
                 errors=errors,
             )

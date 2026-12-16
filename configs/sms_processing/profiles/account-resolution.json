@@ -1,7 +1,7 @@
 {
   "automatic_gate": "unique_or_auto_created_owned_match",
   "catalog_contract": "local-opaque-owned-account-catalog",
-  "contract": "pocketfinancer.account-resolution-profile/2",
+  "contract": "stillcent.account-resolution-profile/2",
   "default_account_allowed": false,
   "allows_automatic_account_creation": true,
   "allows_source_app_account_fallback": true,

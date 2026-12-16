@@ -1,20 +1,20 @@
 # Repository Instructions
 
 This is the single canonical instruction file for humans and coding agents
-working in `pocket-financer-intelligence`. Read it before modifying code,
+working in `stillcent-intelligence`. Read it before modifying code,
 schemas, tests, scripts, workflows, or documentation.
 
 ## Authority and scope
 
-1. Executable Python code in `src/pocketfinancer_sms/`, schemas and profiles in
+1. Executable Python code in `src/stillcent_sms/`, schemas and profiles in
    `configs/sms_processing/`, and conformance vectors in
    `tests/sms_processing/golden/` are the authoritative specification. Prose
    must follow executable code and schemas.
-2. `pocket-financer-intelligence` owns the shared SMS processing contracts,
+2. `stillcent-intelligence` owns the shared SMS processing contracts,
    Python reference pipeline, corpus builder, encrypted annotation workbench,
    and Python evaluators.
-3. Do not modify sibling repositories (`pocket-financer-android` or
-   `pocket-financer-ios`) during intelligence-scoped tasks; inspect them
+3. Do not modify sibling repositories (`stillcent-android` or
+   `stillcent-ios`) during intelligence-scoped tasks; inspect them
    read-only if verifying contract alignment and propagate changes explicitly
    via `scripts/sync_native_assets.py`.
 4. **Codebase ownership**: For tasks assigned by the user, the coding agent is
@@ -26,7 +26,7 @@ schemas, tests, scripts, workflows, or documentation.
   aggregate checks) in Python 3.11 using either a `requirements-ci.txt` virtual
   environment or the workstation WSL Ubuntu environment at
   `/home/tojinotzenin/pF_slm_selection/.venv/bin/python` against
-  `/mnt/d/Personal_Projects/pocket-financer/pocket-financer-intelligence`.
+  `/mnt/d/Personal_Projects/stillcent/stillcent-intelligence`.
 - CUDA/PyTorch/GGUF runtime shell scripts (`scripts/setup_wsl.sh`,
   `scripts/activate_wsl.sh`, `scripts/evaluate.sh`, `scripts/fetch_models.sh`)
   require a native WSL2 `ext4` checkout and intentionally fail closed under

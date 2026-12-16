@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.native-trace-bundle/1",
+  "$id": "stillcent.native-trace-bundle/1",
   "title": "Encrypted Explicit-Consent Native Trace Bundle",
   "type": "object",
   "additionalProperties": false,
@@ -20,7 +20,7 @@
     "payload_ciphertext_sha256"
   ],
   "properties": {
-    "contract": {"const": "pocketfinancer.native-trace-bundle/1"},
+    "contract": {"const": "stillcent.native-trace-bundle/1"},
     "transfer_id": {"$ref": "#/$defs/uuid"},
     "created_at_epoch_ms": {"type": "integer", "minimum": 0},
     "source_platform": {"enum": ["android", "ios"]},
