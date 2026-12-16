@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from pocketfinancer_sms import cli
-from pocketfinancer_sms.prefilter import POLICY_ID, PrefilterResult, prefilter
+from stillcent_sms import cli
+from stillcent_sms.prefilter import POLICY_ID, PrefilterResult, prefilter
 
 
 GOLDEN_PATH = Path(__file__).resolve().parent / "golden" / "prefilter-vectors.json"

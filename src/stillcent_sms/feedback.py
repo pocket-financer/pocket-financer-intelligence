@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from .processing import ReviewCase
 
 
-FEEDBACK_V3_CONTRACT = "pocketfinancer.user-feedback/3"
+FEEDBACK_V3_CONTRACT = "stillcent.user-feedback/3"
 
 
 class FieldRevisionProvenance(StrEnum):

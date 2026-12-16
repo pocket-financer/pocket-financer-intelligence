@@ -12,7 +12,7 @@ SOURCE_ROOT = REPO_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 
-from pocketfinancer_sms.cli import main  # noqa: E402
+from stillcent_sms.cli import main  # noqa: E402
 
 
 raise SystemExit(main())

@@ -238,7 +238,7 @@ def _validate_envelope(value: Any, expected_release_hash: str) -> None:
     if transfer_id != value["transfer_id"]:
         raise PrivateArtifactError("native trace transfer id must be canonical lowercase")
     if (
-        value["contract"] != "pocketfinancer.native-trace-bundle/1"
+        value["contract"] != "stillcent.native-trace-bundle/1"
         or value["source_platform"] not in {"android", "ios"}
         or value["explicit_consent"] is not True
         or value["purpose"] != "local_workbench_inspection"
@@ -265,7 +265,7 @@ def _validate_envelope(value: Any, expected_release_hash: str) -> None:
 def _validate_payload(payload: Any, envelope: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(payload, dict) or set(payload) != {"contract", "records"}:
         raise PrivateArtifactError("native trace payload shape is invalid")
-    if payload["contract"] != "pocketfinancer.native-trace-payload/1":
+    if payload["contract"] != "stillcent.native-trace-payload/1":
         raise PrivateArtifactError("native trace payload contract is unsupported")
     records = payload["records"]
     if not isinstance(records, list) or len(records) != envelope["record_count"]:

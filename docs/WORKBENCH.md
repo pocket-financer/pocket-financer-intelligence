@@ -11,7 +11,7 @@ All state remains inside ignored `PRIVATE_DATA/sms_processing/` with strict
 `python scripts/run_sms_processing.py build-corpus` reads
 [configs/sms_processing/profiles/archive-india-inr.json](../configs/sms_processing/profiles/archive-india-inr.json)
 (override with `--config <path>`) and executes `build_private_corpus`
-(`src/pocketfinancer_sms/corpus/`):
+(`src/stillcent_sms/corpus/`):
 
 - **Opaque HMAC identities**: Generates an ignored 32-byte secret at
   `PRIVATE_DATA/sms_processing/.source-id-key` and maps every source row 1:1 to
@@ -39,7 +39,7 @@ All state remains inside ignored `PRIVATE_DATA/sms_processing/` with strict
 ## 2. Encrypted SQLCipher storage (`SecureWorkbenchStore`)
 
 CLI workbench commands enforce `SecureWorkbenchStore`
-(`src/pocketfinancer_sms/workbench/secure_store.py`):
+(`src/stillcent_sms/workbench/secure_store.py`):
 
 - Stores corpus rows, append-only annotation revisions, weak-facet corrections,
   resume state, and imported native traces in
@@ -79,7 +79,7 @@ Security invariants enforced by `WorkbenchWebServer` (`workbench/web.py`):
   `later_time_holdout` hide `analysis`, `weak_facets`, `grouping`,
   `disagreements`, `target_preview`, and suggestion/group filters until the
   reviewer submits an annotation and explicitly calls `/api/reveal`.
-- **CanonicalLabelV2** (`pocketfinancer.canonical-label/2`): Validates decision
+- **CanonicalLabelV2** (`stillcent.canonical-label/2`): Validates decision
   (`posted`, `none`, `abstain`), orthogonal `(operational_class, event_state)`,
   optional `financial_family`/`payment_rail`, `uncertain` flag, and zero-based
   half-open Unicode-scalar `SourceSpan` evidence for posted `amount`,
@@ -90,7 +90,7 @@ Security invariants enforced by `WorkbenchWebServer` (`workbench/web.py`):
   `verify_revision_chains()`.
 - **Target projection (`project_extractor_target`)**: `target_preview` projects
   committed non-uncertain, non-`invalid_outgoing` `CanonicalLabelV2` labels
-  directly to `pocketfinancer.sms-extractor/1` JSON (legacy `canonical-label/1`
+  directly to `stillcent.sms-extractor/1` JSON (legacy `canonical-label/1`
   revisions remain readable in history and return
   `historical_selector_contract_retired`).
 - **Named source sets & native trace import**: `SourceSetCatalog` loads

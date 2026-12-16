@@ -35,7 +35,7 @@ from .pools import PoolInput, assign_pools, leakage_audit
 from .reports import aggregate_reports
 
 
-CORPUS_CONTRACT = "pocketfinancer.corpus-record/1"
+CORPUS_CONTRACT = "stillcent.corpus-record/1"
 
 
 def build_private_corpus(repo_root: Path, config_path: Path) -> dict[str, Any]:
@@ -152,7 +152,7 @@ def build_private_corpus(repo_root: Path, config_path: Path) -> dict[str, Any]:
         raise PrivateArtifactError("canonical manifest completeness gate failed")
     legacy_asset, legacy_report = _legacy_review_asset(legacy_path, working, source_key)
     provenance = {
-        "contract": "pocketfinancer.corpus-provenance/1",
+        "contract": "stillcent.corpus-provenance/1",
         "run_id": run_id,
         "source_sha256": source_hash,
         "configuration_sha256": config_hash,
@@ -367,7 +367,7 @@ def _write_run(
     atomic_write_json(
         reports / "artifact_hashes.json",
         {
-            "contract": "pocketfinancer.private-artifact-hashes/1",
+            "contract": "stillcent.private-artifact-hashes/1",
             "files": artifact_hashes,
         },
     )
@@ -471,7 +471,7 @@ def _validate_config(config: dict[str, Any]) -> None:
         raise PrivateArtifactError("corpus configuration must retain every source row")
     if config.get("build_sft_targets") is not False:
         raise PrivateArtifactError("corpus rebuild must not create SFT targets")
-    if config.get("contract") != "pocketfinancer.corpus-run/1":
+    if config.get("contract") != "stillcent.corpus-run/1":
         raise PrivateArtifactError("corpus configuration contract is unsupported")
     percentages = config.get("pool_percentages")
     expected_pools = {

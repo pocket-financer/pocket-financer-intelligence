@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.processing-config/1",
+  "$id": "stillcent.processing-config/1",
   "title": "Immutable SMS Processing Configuration",
   "type": "object",
   "additionalProperties": false,
@@ -23,8 +23,8 @@
   "properties": {
     "contract": {
       "enum": [
-        "pocketfinancer.sms-pipeline/1",
-        "pocketfinancer.alert-pipeline/2"
+        "stillcent.sms-pipeline/1",
+        "stillcent.alert-pipeline/2"
       ]
     },
     "operation_id": {
@@ -72,8 +72,8 @@
       "properties": {
         "release_id": {
           "enum": [
-            "pocketfinancer.sms-pipeline/1",
-            "pocketfinancer.alert-pipeline/2"
+            "stillcent.sms-pipeline/1",
+            "stillcent.alert-pipeline/2"
           ]
         },
         "manifest_sha256": {
@@ -93,8 +93,8 @@
       "properties": {
         "behavior_version": {
           "enum": [
-            "pocketfinancer.structural-sms-analyzer/2",
-            "pocketfinancer.structural-alert-analyzer/3"
+            "stillcent.structural-sms-analyzer/2",
+            "stillcent.structural-alert-analyzer/3"
           ]
         },
         "unicode_behavior_version": {
@@ -262,19 +262,19 @@
         },
         "prompt_version": {
           "enum": [
-            "pocketfinancer.extractor-prompt/1",
-            "pocketfinancer.extractor-prompt/2",
-            "pocketfinancer.apple-fm-extractor-prompt/1",
-            "pocketfinancer.apple-fm-extractor-prompt/2"
+            "stillcent.extractor-prompt/1",
+            "stillcent.extractor-prompt/2",
+            "stillcent.apple-fm-extractor-prompt/1",
+            "stillcent.apple-fm-extractor-prompt/2"
           ]
         },
         "validation_profile": {
-          "const": "pocketfinancer.extractor-validation-profile/1"
+          "const": "stillcent.extractor-validation-profile/1"
         },
         "grammar_version": {
           "enum": [
-            "pocketfinancer.extractor-grammar/1",
-            "pocketfinancer.extractor-grammar/2"
+            "stillcent.extractor-grammar/1",
+            "stillcent.extractor-grammar/2"
           ]
         },
         "generation_mode": {
@@ -385,8 +385,8 @@
       "properties": {
         "version": {
           "enum": [
-            "pocketfinancer.persistence-policy/1",
-            "pocketfinancer.persistence-policy/2"
+            "stillcent.persistence-policy/1",
+            "stillcent.persistence-policy/2"
           ]
         },
         "rollout_mode": {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.processing-trace/3",
+  "$id": "stillcent.processing-trace/3",
   "title": "Append-Only SLM-Primary SMS Processing Trace V3",
   "type": "object",
   "additionalProperties": false,
@@ -14,7 +14,7 @@
   ],
   "properties": {
     "contract": {
-      "const": "pocketfinancer.processing-trace/3"
+      "const": "stillcent.processing-trace/3"
     },
     "operation_id_hash": {
       "$ref": "#/$defs/sha256"

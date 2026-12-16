@@ -1,7 +1,7 @@
-# Contributing to Pocket Financer Intelligence
+# Contributing to StillCent Intelligence
 
 Read [AGENTS.md](AGENTS.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-before making changes. Executable Python code in `src/pocketfinancer_sms/`,
+before making changes. Executable Python code in `src/stillcent_sms/`,
 schemas and profiles in `configs/sms_processing/`, and golden vectors in
 `tests/sms_processing/golden/` are the authoritative specification.
 
@@ -41,8 +41,8 @@ bootstrapped by `scripts/setup_wsl.sh`. See
    python scripts/sync_native_assets.py --check --manifest-only
    ```
    Then coordinate downstream native sync (`--target android` / `--target ios`)
-   with [pocket-financer-android](https://github.com/pocket-financer/pocket-financer-android)
-   and [pocket-financer-ios](https://github.com/pocket-financer/pocket-financer-ios).
+   with [stillcent-android](https://github.com/stillcent/stillcent-android)
+   and [stillcent-ios](https://github.com/stillcent/stillcent-ios).
 4. Keep line endings strictly Unix `LF` (`.editorconfig` and `.gitattributes`).
    Run `git add --renormalize .` before committing when editing from Windows.
 5. Run the full required verification gate listed in

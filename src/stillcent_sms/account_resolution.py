@@ -11,7 +11,7 @@ from enum import StrEnum
 from .extractor import normalize_account_reference
 
 
-ACCOUNT_RESOLUTION_PROFILE = "pocketfinancer.account-resolution-profile/2"
+ACCOUNT_RESOLUTION_PROFILE = "stillcent.account-resolution-profile/2"
 DUPLICATE_WINDOW_MS = 300_000
 
 

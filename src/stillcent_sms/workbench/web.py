@@ -68,7 +68,7 @@ class WorkbenchWebServer:
         export_root = self.export_root
 
         class Handler(BaseHTTPRequestHandler):
-            server_version = "PocketFinancerWorkbench"
+            server_version = "StillCentWorkbench"
             sys_version = ""
 
             def log_message(self, _format: str, *_args: object) -> None:

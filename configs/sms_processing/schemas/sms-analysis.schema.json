@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.alert-analysis/3",
+  "$id": "stillcent.alert-analysis/3",
   "title": "Deterministic Alert Analysis V3",
   "type": "object",
   "additionalProperties": false,
@@ -20,7 +20,7 @@
     "metadata"
   ],
   "properties": {
-    "contract": {"const": "pocketfinancer.alert-analysis/3"},
+    "contract": {"const": "stillcent.alert-analysis/3"},
     "analysis_id": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
     "source_fingerprint": {"$ref": "#/$defs/sha256"},
     "profile_id": {"type": "string", "minLength": 1},
@@ -279,8 +279,8 @@
         "completed_event_clause_count": {"type": "integer", "minimum": 0},
         "analyzer_behavior_version": {
           "enum": [
-            "pocketfinancer.structural-sms-analyzer/2",
-            "pocketfinancer.structural-alert-analyzer/3"
+            "stillcent.structural-sms-analyzer/2",
+            "stillcent.structural-alert-analyzer/3"
           ]
         },
         "currency_context_hash": {"$ref": "#/$defs/sha256"},

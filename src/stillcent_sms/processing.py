@@ -38,8 +38,8 @@ from .prefilter import prefilter
 from .types import GateCheck, GateResult, TimestampProvenance
 
 
-PROCESSING_RESULT_CONTRACT = "pocketfinancer.processing-result/3"
-REVIEW_CASE_CONTRACT = "pocketfinancer.review-case/2"
+PROCESSING_RESULT_CONTRACT = "stillcent.processing-result/3"
+REVIEW_CASE_CONTRACT = "stillcent.review-case/2"
 
 
 class RuntimeUnavailableError(RuntimeError):

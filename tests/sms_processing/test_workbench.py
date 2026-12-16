@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from pocketfinancer_sms.analyzer import DeterministicSmsAnalyzer
-from pocketfinancer_sms.corpus.grouping import build_grouping
-from pocketfinancer_sms.currency import CurrencyContext
-from pocketfinancer_sms.extractor import SourceSpan
-from pocketfinancer_sms.provenance import PrivateArtifactError, file_sha256
-from pocketfinancer_sms.types import CandidateKind
-from pocketfinancer_sms.workbench.service import WorkbenchService, WorkbenchValidationError
-from pocketfinancer_sms.workbench.store import WorkbenchConflict, WorkbenchStore
+from stillcent_sms.analyzer import DeterministicSmsAnalyzer
+from stillcent_sms.corpus.grouping import build_grouping
+from stillcent_sms.currency import CurrencyContext
+from stillcent_sms.extractor import SourceSpan
+from stillcent_sms.provenance import PrivateArtifactError, file_sha256
+from stillcent_sms.types import CandidateKind
+from stillcent_sms.workbench.service import WorkbenchService, WorkbenchValidationError
+from stillcent_sms.workbench.store import WorkbenchConflict, WorkbenchStore
 
 
 def _manifest_record(
@@ -28,7 +28,7 @@ def _manifest_record(
     )
     grouping = build_grouping(b"synthetic-key" * 3, source, "SYNTH-BANK", "2024-01-01T00:00:00Z")
     return {
-        "contract": "pocketfinancer.corpus-record/1",
+        "contract": "stillcent.corpus-record/1",
         "source_id": source_id,
         "source": {"body": source, "sender": "SYNTH-BANK"},
         "source_metadata": {
@@ -444,7 +444,7 @@ def _posted_v2_payload(record: dict) -> dict:
         return SourceSpan.from_source(source, start, start + len(text)).to_dict()
 
     return {
-        "contract": "pocketfinancer.canonical-label/2",
+        "contract": "stillcent.canonical-label/2",
         "decision": "posted",
         "operational_class": "posted_candidate",
         "event_state": "posted",
@@ -479,10 +479,10 @@ def test_v2_submission_projects_direct_extractor_without_analyzer_candidates(tmp
         payload=payload,
     )
     assert saved["revision"] == 1
-    assert store.latest_annotation(source_id, "reviewer-one")["canonical_label"]["contract"] == "pocketfinancer.canonical-label/2"
+    assert store.latest_annotation(source_id, "reviewer-one")["canonical_label"]["contract"] == "stillcent.canonical-label/2"
     preview = service.target_preview(source_id, "reviewer-one")
     assert preview["convertible"] is True
-    assert preview["target_contract"] == "pocketfinancer.sms-extractor/1"
+    assert preview["target_contract"] == "stillcent.sms-extractor/1"
     assert preview["target"]["amount"]["value"] == "42.50"
     assert preview["target"]["account"]["evidence"]["text"] == "**7788"
     assert "candidate_id" not in json.dumps(preview)
@@ -499,17 +499,17 @@ def test_v2_drafts_and_explicit_transition_preserve_legacy_revisions(tmp_path: P
         payload=_posted_payload(record),
     )
     assert legacy["revision"] == 1
-    assert store.latest_annotation(source_id, "reviewer-one")["canonical_label"]["contract"] == "pocketfinancer.canonical-label/1"
+    assert store.latest_annotation(source_id, "reviewer-one")["canonical_label"]["contract"] == "stillcent.canonical-label/1"
     draft = service.save_draft(
         source_id=source_id,
         reviewer_id="reviewer-one",
         expected_revision=1,
-        payload={"contract": "pocketfinancer.canonical-label/2", "decision": "posted"},
+        payload={"contract": "stillcent.canonical-label/2", "decision": "posted"},
     )
     assert draft["revision"] == 2
     latest_draft = store.latest_annotation(source_id, "reviewer-one")
     assert latest_draft["canonical_label"] is None
-    assert latest_draft["payload"]["contract"] == "pocketfinancer.canonical-label/2"
+    assert latest_draft["payload"]["contract"] == "stillcent.canonical-label/2"
     with pytest.raises(WorkbenchValidationError, match="legacy v1"):
         service.save_draft(
             source_id=source_id,
@@ -526,8 +526,8 @@ def test_v2_drafts_and_explicit_transition_preserve_legacy_revisions(tmp_path: P
     assert posted["revision"] == 3
     history = service.view_row(source_id, "reviewer-one")["annotation_history"]
     assert [item["revision"] for item in history] == [1, 2, 3]
-    assert history[0]["canonical_label"]["contract"] == "pocketfinancer.canonical-label/1"
-    assert service.target_preview(source_id, "reviewer-one")["target_contract"] == "pocketfinancer.sms-extractor/1"
+    assert history[0]["canonical_label"]["contract"] == "stillcent.canonical-label/1"
+    assert service.target_preview(source_id, "reviewer-one")["target_contract"] == "stillcent.sms-extractor/1"
 
 
 def test_v2_invalid_grounding_and_decision_do_not_append_revision(tmp_path: Path) -> None:
@@ -986,7 +986,7 @@ def _custom_manifest_record(
     )
     grouping = build_grouping(b"synthetic-key" * 3, body, sender, timestamp)
     return {
-        "contract": "pocketfinancer.corpus-record/1",
+        "contract": "stillcent.corpus-record/1",
         "source_id": source_id,
         "source": {"body": body, "sender": sender},
         "source_metadata": {
@@ -1030,7 +1030,7 @@ def _v2_posted_for_body(
         return SourceSpan.from_source(body, start, start + len(text)).to_dict()
 
     return {
-        "contract": "pocketfinancer.canonical-label/2",
+        "contract": "stillcent.canonical-label/2",
         "decision": "posted",
         "operational_class": "posted_candidate",
         "event_state": "posted",
@@ -1055,7 +1055,7 @@ def _v2_posted_for_body(
 
 def _v2_none_payload() -> dict:
     return {
-        "contract": "pocketfinancer.canonical-label/2",
+        "contract": "stillcent.canonical-label/2",
         "decision": "none",
         "operational_class": "non_financial",
         "event_state": "no_event",
@@ -1099,7 +1099,7 @@ def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
     assert store.import_manifest(manifest, corpus_run_id="synthetic-seg-run") == 8
 
     prefilter_calls = 0
-    import pocketfinancer_sms.workbench.service as service_module
+    import stillcent_sms.workbench.service as service_module
 
     real_prefilter = service_module.prefilter
 
@@ -1221,8 +1221,8 @@ def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
     assert seg_cached == seg
     assert prefilter_calls == 8
 
-    assert seg["policy_id"] == "pocketfinancer.alert-prefilter/2"
-    assert seg["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert seg["policy_id"] == "stillcent.alert-prefilter/2"
+    assert seg["analysis_contract"] == "stillcent.sms-analysis/2"
     assert seg["total_rows"] == 8
     assert seg["blind_locked_total"] == 2
     assert seg["non_blind_total"] == 6
@@ -1288,11 +1288,11 @@ def test_segregation_buckets_pipeline_health_and_blind_pool_isolation(
     revealed = service.reveal(records[6]["source_id"], "reviewer-a")
     assert revealed["blind_locked"] is False
     assert revealed["prefilter"] == {
-        "policy_id": "pocketfinancer.alert-prefilter/2",
+        "policy_id": "stillcent.alert-prefilter/2",
         "decision": "pass",
         "reason": "eligible",
     }
-    assert revealed["live_suggestions"]["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert revealed["live_suggestions"]["analysis_contract"] == "stillcent.sms-analysis/2"
     assert revealed["live_suggestions"]["amount"][0]["amount_value"] == "999"
     assert revealed["live_suggestions"]["amount"][0]["currency"] == "INR"
     assert revealed["live_suggestions"]["direction"][0]["direction"] == "debit"
@@ -1315,12 +1315,12 @@ def test_live_suggestions_formatting_prefilter_filters_and_resume(tmp_path: Path
 
     row = service.view_row(records[0]["source_id"], "reviewer-one")
     assert row["prefilter"] == {
-        "policy_id": "pocketfinancer.alert-prefilter/2",
+        "policy_id": "stillcent.alert-prefilter/2",
         "decision": "pass",
         "reason": "eligible",
     }
     suggestions = row["live_suggestions"]
-    assert suggestions["analysis_contract"] == "pocketfinancer.sms-analysis/2"
+    assert suggestions["analysis_contract"] == "stillcent.sms-analysis/2"
     assert suggestions["amount"] == [
         {
             "text": "INR 15.50",

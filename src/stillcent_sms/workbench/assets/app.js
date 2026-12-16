@@ -299,8 +299,8 @@ function renderBucketRow(bucket) {
 }
 
 function renderSegregation(data) {
-  el("segregationPolicyId").textContent = data.policy_id || "pocketfinancer.alert-prefilter/2";
-  el("healthAnalysisContract").textContent = data.analysis_contract || "pocketfinancer.sms-analysis/2";
+  el("segregationPolicyId").textContent = data.policy_id || "stillcent.alert-prefilter/2";
+  el("healthAnalysisContract").textContent = data.analysis_contract || "stillcent.sms-analysis/2";
 
   const summary = el("segregationSummary");
   summary.textContent = "";
@@ -816,7 +816,7 @@ function populateFocused(record) {
   const latest = record.latest_annotation;
   const payload = latest && latest.payload ? latest.payload : {};
   const contract = payload.contract || (latest && latest.canonical_label && latest.canonical_label.contract);
-  const legacy = Boolean(latest) && contract !== "pocketfinancer.canonical-label/2";
+  const legacy = Boolean(latest) && contract !== "stillcent.canonical-label/2";
 
   el("legacyNotice").hidden = !legacy;
   el("focusedEditor").hidden = legacy;
@@ -826,7 +826,7 @@ function populateFocused(record) {
   historyContent.textContent = "";
   const oldRevisions = record.blind_locked ? [] : (record.annotation_history || []).filter((item) => {
     const value = item.canonical_label || item.payload || {};
-    return value.contract !== "pocketfinancer.canonical-label/2";
+    return value.contract !== "stillcent.canonical-label/2";
   });
   historyPanel.hidden = oldRevisions.length === 0;
   oldRevisions.forEach((item) => {
@@ -1496,7 +1496,7 @@ function focusedPayload() {
     counterparty_span: cpSpan,
   } : null;
   return {
-    contract: "pocketfinancer.canonical-label/2",
+    contract: "stillcent.canonical-label/2",
     decision,
     operational_class: el("focusClass").value,
     event_state: el("focusState").value,

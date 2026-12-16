@@ -2,10 +2,10 @@
   "account": {
     "allows_app_header_span": true,
     "must_be_derived_from_span": true,
-    "normalization_profile": "pocketfinancer.account-resolution-profile/2",
+    "normalization_profile": "stillcent.account-resolution-profile/2",
     "nullable": true
   },
-  "contract": "pocketfinancer.extractor-validation-profile/1",
+  "contract": "stillcent.extractor-validation-profile/1",
   "counterparty": {
     "normalization": "NFKC-trim-casefold-collapse-whitespace",
     "nullable": true
@@ -23,9 +23,9 @@
     "declared_value_must_equal_evidence_normalization": true,
     "rounding_allowed": false,
     "storage": "signed_64_bit_minor_units",
-    "supported_currency_asset": "pocketfinancer.supported-currencies/1"
+    "supported_currency_asset": "stillcent.supported-currencies/1"
   },
-  "output_contract": "pocketfinancer.alert-extractor/2",
+  "output_contract": "stillcent.alert-extractor/2",
   "runtime": {
     "answer_token_limit": 512,
     "decoding": "greedy",

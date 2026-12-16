@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from pocketfinancer_sms.analyzer import DeterministicSmsAnalyzer
-from pocketfinancer_sms.corpus.grouping import build_grouping
-from pocketfinancer_sms.currency import CurrencyContext
-from pocketfinancer_sms.extractor import SourceSpan
-from pocketfinancer_sms.workbench.service import WorkbenchService
-from pocketfinancer_sms.workbench.store import WorkbenchStore
-from pocketfinancer_sms.workbench.web import ASSET_ROOT, WorkbenchWebServer
+from stillcent_sms.analyzer import DeterministicSmsAnalyzer
+from stillcent_sms.corpus.grouping import build_grouping
+from stillcent_sms.currency import CurrencyContext
+from stillcent_sms.extractor import SourceSpan
+from stillcent_sms.workbench.service import WorkbenchService
+from stillcent_sms.workbench.store import WorkbenchStore
+from stillcent_sms.workbench.web import ASSET_ROOT, WorkbenchWebServer
 
 
 BODY = "INR 15 was debited from account **1234 at SYNTH STORE."
@@ -30,7 +30,7 @@ def _server(tmp_path: Path, *, pool: str = "protected_test") -> tuple[WorkbenchW
     ).analyze(BODY, operation_id=source_id, is_outgoing=False)
     grouping = build_grouping(b"web-synthetic-key" * 2, BODY, "SYNTH-BANK", "2024-02-01T00:00:00Z")
     record = {
-        "contract": "pocketfinancer.corpus-record/1",
+        "contract": "stillcent.corpus-record/1",
         "source_id": source_id,
         "source": {"body": BODY, "sender": "SYNTH-BANK"},
         "source_metadata": {
@@ -101,7 +101,7 @@ def _v2_posted_payload() -> dict:
         return SourceSpan.from_source(BODY, start, start + len(text)).to_dict()
 
     return {
-        "contract": "pocketfinancer.canonical-label/2",
+        "contract": "stillcent.canonical-label/2",
         "decision": "posted",
         "operational_class": "posted_candidate",
         "event_state": "posted",
@@ -164,7 +164,7 @@ def test_ui_security_headers_auth_csrf_assets_and_blind_first_flow(tmp_path: Pat
             f"http://127.0.0.1:{server.port}/?token={server.token}"
         ) as response:
             index = response.read().decode("utf-8")
-            assert "PocketFinancer SMS Review" in index
+            assert "StillCent SMS Review" in index
             assert "canonical-label/2" in index
             assert "default-src 'self'" in response.headers["Content-Security-Policy"]
             assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -263,7 +263,7 @@ def test_v2_http_annotation_conflict_reveal_preview_backup_and_export(tmp_path: 
                     "source_id": source_id,
                     "reviewer_id": reviewer,
                     "expected_revision": 0,
-                    "payload": {"contract": "pocketfinancer.canonical-label/2", "decision": "posted"},
+                    "payload": {"contract": "stillcent.canonical-label/2", "decision": "posted"},
                 },
             )
         ) as resp:
@@ -279,7 +279,7 @@ def test_v2_http_annotation_conflict_reveal_preview_backup_and_export(tmp_path: 
                         "source_id": source_id,
                         "reviewer_id": reviewer,
                         "expected_revision": 0,
-                        "payload": {"contract": "pocketfinancer.canonical-label/2", "decision": "none"},
+                        "payload": {"contract": "stillcent.canonical-label/2", "decision": "none"},
                     },
                 )
             )
@@ -312,7 +312,7 @@ def test_v2_http_annotation_conflict_reveal_preview_backup_and_export(tmp_path: 
 
         with urllib.request.urlopen(_request(server, preview_path)) as resp:
             preview = json.loads(resp.read())
-            assert preview["target_contract"] == "pocketfinancer.sms-extractor/1"
+            assert preview["target_contract"] == "stillcent.sms-extractor/1"
             assert preview["target"]["decision"] == "posted"
 
         with urllib.request.urlopen(_request(server, "/api/backup", payload={})) as resp:
@@ -412,7 +412,7 @@ def test_http_source_sets_weak_correction_and_adjudication_endpoints(
         ):
             pass
         none_v2 = {
-            "contract": "pocketfinancer.canonical-label/2",
+            "contract": "stillcent.canonical-label/2",
             "decision": "none",
             "operational_class": "non_financial",
             "event_state": "no_event",
@@ -471,7 +471,7 @@ def test_http_segregation_prefilter_filters_and_live_suggestions(tmp_path: Path)
         ).analyze(body, operation_id=source_id, is_outgoing=False)
         grouping = build_grouping(b"web-synthetic-key" * 2, body, "SYNTH-BANK", "2024-02-01T00:00:00Z")
         return {
-            "contract": "pocketfinancer.corpus-record/1",
+            "contract": "stillcent.corpus-record/1",
             "source_id": source_id,
             "source": {"body": body, "sender": "SYNTH-BANK"},
             "source_metadata": {
@@ -523,7 +523,7 @@ def test_http_segregation_prefilter_filters_and_live_suggestions(tmp_path: Path)
             return SourceSpan.from_source(src, start, start + len(text)).to_dict()
 
         false_excl_payload = {
-            "contract": "pocketfinancer.canonical-label/2",
+            "contract": "stillcent.canonical-label/2",
             "decision": "posted",
             "operational_class": "posted_candidate",
             "event_state": "posted",
@@ -592,7 +592,7 @@ def test_http_segregation_prefilter_filters_and_live_suggestions(tmp_path: Path)
         ) as resp:
             detail = json.loads(resp.read())
         assert detail["prefilter"] == {
-            "policy_id": "pocketfinancer.alert-prefilter/2",
+            "policy_id": "stillcent.alert-prefilter/2",
             "decision": "pass",
             "reason": "eligible",
         }

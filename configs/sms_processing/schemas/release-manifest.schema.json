@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.release-manifest/1",
-  "title": "PocketFinancer Active SMS Contract Release Manifest",
+  "$id": "stillcent.release-manifest/1",
+  "title": "StillCent Active SMS Contract Release Manifest",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,10 +14,10 @@
   ],
   "properties": {
     "contract": {
-      "const": "pocketfinancer.contract-release-manifest/1"
+      "const": "stillcent.contract-release-manifest/1"
     },
     "release_id": {
-      "const": "pocketfinancer.alert-pipeline/2"
+      "const": "stillcent.alert-pipeline/2"
     },
     "duplicate_window_ms": {
       "const": 300000
@@ -40,16 +40,16 @@
       ],
       "properties": {
         "policy_contract": {
-          "const": "pocketfinancer.persistence-policy/2"
+          "const": "stillcent.persistence-policy/2"
         },
         "processing_config_contract": {
-          "const": "pocketfinancer.alert-pipeline/2"
+          "const": "stillcent.alert-pipeline/2"
         },
         "review_contract": {
-          "const": "pocketfinancer.review-case/2"
+          "const": "stillcent.review-case/2"
         },
         "processing_result_contract": {
-          "const": "pocketfinancer.processing-result/3"
+          "const": "stillcent.processing-result/3"
         },
         "complete_posted": {
           "const": "transactions"

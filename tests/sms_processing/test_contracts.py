@@ -11,9 +11,9 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from pocketfinancer_sms.account_resolution import AccountCatalogEntry
-from pocketfinancer_sms.analyzer import ANALYSIS_CONTRACT_V3, DeterministicSmsAnalyzer
-from pocketfinancer_sms.configuration import (
+from stillcent_sms.account_resolution import AccountCatalogEntry
+from stillcent_sms.analyzer import ANALYSIS_CONTRACT_V3, DeterministicSmsAnalyzer
+from stillcent_sms.configuration import (
     PIPELINE_CONTRACT,
     AssetBinding,
     ExtractorRuntimeConfig,
@@ -22,28 +22,28 @@ from pocketfinancer_sms.configuration import (
     RolloutMode,
     WireTransport,
 )
-from pocketfinancer_sms.currency import ISO_4217_CURRENT_CODES, ISO_MINOR_UNITS, CurrencyContext
-from pocketfinancer_sms.extractor import (
+from stillcent_sms.currency import ISO_4217_CURRENT_CODES, ISO_MINOR_UNITS, CurrencyContext
+from stillcent_sms.extractor import (
     APPLE_FLAT_FIELDS,
     ExtractionValidationError,
     build_extractor_input,
     parse_and_normalize_extraction,
     project_apple_fm_flat_output,
 )
-from pocketfinancer_sms.feedback import (
+from stillcent_sms.feedback import (
     FieldRevisionProvenance,
     FieldRevisionV3,
     UserFeedbackEventV3,
 )
-from pocketfinancer_sms.processing import (
+from stillcent_sms.processing import (
     ExtractionCoordinator,
     ReviewCase,
     ReviewUserRevision,
     processing_result_payload,
 )
-from pocketfinancer_sms.provenance import file_sha256
-from pocketfinancer_sms.trace import ProcessingTraceV3, TraceEventV3
-from pocketfinancer_sms.types import TimestampProvenance
+from stillcent_sms.provenance import file_sha256
+from stillcent_sms.trace import ProcessingTraceV3, TraceEventV3
+from stillcent_sms.types import TimestampProvenance
 from scripts import sync_native_assets
 
 
@@ -103,12 +103,12 @@ def test_release_manifest_validates_against_schema_assets_and_hashes() -> None:
 
 def test_profiles_currency_asset_and_reason_codes_match_python_runtime() -> None:
     validation_profile = _json(PROFILES / "extractor-validation.json")
-    assert validation_profile["contract"] == "pocketfinancer.extractor-validation-profile/1"
+    assert validation_profile["contract"] == "stillcent.extractor-validation-profile/1"
     assert validation_profile["span_coordinates"]["strict_coordinates_default"] is False
     account_profile = _json(PROFILES / "account-resolution.json")
-    assert account_profile["contract"] == "pocketfinancer.account-resolution-profile/2"
+    assert account_profile["contract"] == "stillcent.account-resolution-profile/2"
     persistence_policy = _json(PROFILES / "persistence-policy.json")
-    assert persistence_policy["contract"] == "pocketfinancer.persistence-policy/2"
+    assert persistence_policy["contract"] == "stillcent.persistence-policy/2"
     assert persistence_policy["duplicate_window_ms"] == 300_000
     assert persistence_policy["retain_rejected_body"] is False
 
@@ -213,7 +213,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
+        analyzer_behavior_version="stillcent.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -253,7 +253,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
+        analyzer_behavior_version="stillcent.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -293,7 +293,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
         admission_epoch_ms=RECEIVED_AT,
         release_id=PIPELINE_CONTRACT,
         release_manifest_sha256="2" * 64,
-        analyzer_behavior_version="pocketfinancer.structural-alert-analyzer/3",
+        analyzer_behavior_version="stillcent.structural-alert-analyzer/3",
         unicode_behavior_version="unicode-scalar-nfkc-casefold",
         currency_asset_sha256="3" * 64,
         profile_assets=(AssetBinding("core-en", "4" * 64), AssetBinding("india", "5" * 64)),
@@ -315,7 +315,7 @@ def test_executable_payloads_match_published_json_schemas() -> None:
             grammar_sha256=None,
             grammar_enabled=False,
             wire_transport=WireTransport.APPLE_FM_GUIDED_FLAT,
-            prompt_version="pocketfinancer.apple-fm-extractor-prompt/2",
+            prompt_version="stillcent.apple-fm-extractor-prompt/2",
             validation_profile_sha256="8" * 64,
         ),
         rollout_mode=RolloutMode.AUTOMATIC,
@@ -526,7 +526,7 @@ def test_canonical_label_v2_schema_requires_grounded_posted_fields() -> None:
         return {"start_scalar": start, "end_scalar": start + len(text), "text": text}
 
     payload = {
-        "contract": "pocketfinancer.canonical-label/2",
+        "contract": "stillcent.canonical-label/2",
         "label_id": "synthetic-label",
         "source_id": "synthetic-source",
         "revision": 1,
@@ -600,7 +600,7 @@ def test_every_extractor_reason_code_is_registered_in_reason_codes_json() -> Non
     registered = {
         item["code"] for namespace in registry["namespaces"] for item in namespace["codes"]
     }
-    extractor_src = (ROOT / "src" / "pocketfinancer_sms" / "extractor.py").read_text(
+    extractor_src = (ROOT / "src" / "stillcent_sms" / "extractor.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(extractor_src)

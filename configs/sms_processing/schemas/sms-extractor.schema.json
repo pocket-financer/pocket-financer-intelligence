@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.alert-extractor/2",
-  "title": "PocketFinancer Direct Alert Extractor Output V2",
+  "$id": "stillcent.alert-extractor/2",
+  "title": "StillCent Direct Alert Extractor Output V2",
   "oneOf": [
     {
       "type": "object",

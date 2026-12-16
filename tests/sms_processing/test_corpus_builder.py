@@ -9,16 +9,16 @@ from pathlib import Path
 
 import pytest
 
-from pocketfinancer_sms import cli
-from pocketfinancer_sms.corpus.grouping import (
+from stillcent_sms import cli
+from stillcent_sms.corpus.grouping import (
     build_grouping,
     canonical_exact_body,
     normalized_template,
     sender_family,
 )
-from pocketfinancer_sms.corpus.manifest import build_private_corpus
-from pocketfinancer_sms.corpus.pools import PoolInput, assign_pools, leakage_audit
-from pocketfinancer_sms.provenance import PrivateArtifactError
+from stillcent_sms.corpus.manifest import build_private_corpus
+from stillcent_sms.corpus.pools import PoolInput, assign_pools, leakage_audit
+from stillcent_sms.provenance import PrivateArtifactError
 
 
 def _write_json(path: Path, value) -> None:
@@ -88,7 +88,7 @@ def _synthetic_repo(tmp_path: Path) -> tuple[Path, dict]:
         ],
     )
     config = {
-        "contract": "pocketfinancer.corpus-run/1",
+        "contract": "stillcent.corpus-run/1",
         "source_path": "synthetic_source.json",
         "expected_source_rows": 4,
         "output_root": "PRIVATE_DATA/sms_processing",

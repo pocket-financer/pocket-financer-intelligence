@@ -1,6 +1,6 @@
 # SMS Pipeline Evaluation Guide
 
-`src/pocketfinancer_sms/evaluation.py` implements unified, private-safe,
+`src/stillcent_sms/evaluation.py` implements unified, private-safe,
 checkpointed, and lock-protected evaluation over the host contracts declared in
 [configs/sms_processing/evaluations/model-quality.json](../configs/sms_processing/evaluations/model-quality.json).
 
@@ -101,7 +101,7 @@ Useful optional flags shared across evaluation commands:
 Three exploratory benchmark scripts evaluate candidate GGUF models against the
 grandfathered 203-row `DATA/sms_extraction.yaml` `lm_eval` task (`DATA/utils.py`
 and `DATA/llamacpp_model.py`). Keep results from this exploratory slate distinct
-from the unified `pocketfinancer.sms-extractor/1` evaluation lane above, and
+from the unified `stillcent.sms-extractor/1` evaluation lane above, and
 never cite them as unified-pipeline or production evidence.
 
 | Command | Purpose |

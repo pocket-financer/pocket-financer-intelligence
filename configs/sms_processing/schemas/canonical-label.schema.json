@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "pocketfinancer.canonical-label/2",
+  "$id": "stillcent.canonical-label/2",
   "title": "Canonical Human SMS Extraction Label V2",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "label_id", "source_id", "revision", "status", "decision", "operational_class", "event_state", "financial_family", "payment_rail", "event", "uncertain", "notes", "reviewer_id", "created_at_epoch_ms", "supersedes_revision"],
   "properties": {
-    "contract": {"const": "pocketfinancer.canonical-label/2"},
+    "contract": {"const": "stillcent.canonical-label/2"},
     "label_id": {"type": "string", "minLength": 1},
     "source_id": {"type": "string", "minLength": 1},
     "revision": {"type": "integer", "minimum": 1},

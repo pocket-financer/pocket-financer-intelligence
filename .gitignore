@@ -49,5 +49,5 @@ UPSTREAM/
 # Local raw exports and extracted private packages. Source schemas/configs remain
 # versioned under configs/ through the JSON exceptions above.
 all_sms.json
-pocketfinancer_v2_datasets/
-pocketfinancer_v2_datasets.zip
+stillcent_v2_datasets/
+stillcent_v2_datasets.zip

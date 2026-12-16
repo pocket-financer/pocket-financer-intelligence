@@ -12,21 +12,21 @@ from pathlib import Path
 
 import pytest
 
-from pocketfinancer_sms import cli
-from pocketfinancer_sms.analyzer import DeterministicSmsAnalyzer
-from pocketfinancer_sms.corpus.grouping import build_grouping
-from pocketfinancer_sms.currency import CurrencyContext
-from pocketfinancer_sms.provenance import PrivateArtifactError
-from pocketfinancer_sms.types import EvidenceSpan
-from pocketfinancer_sms.workbench import secure_store
-from pocketfinancer_sms.workbench.native_import import AesGcmBundleDecryptor, NativeTraceImporter
-from pocketfinancer_sms.workbench.secure_store import (
+from stillcent_sms import cli
+from stillcent_sms.analyzer import DeterministicSmsAnalyzer
+from stillcent_sms.corpus.grouping import build_grouping
+from stillcent_sms.currency import CurrencyContext
+from stillcent_sms.provenance import PrivateArtifactError
+from stillcent_sms.types import EvidenceSpan
+from stillcent_sms.workbench import secure_store
+from stillcent_sms.workbench.native_import import AesGcmBundleDecryptor, NativeTraceImporter
+from stillcent_sms.workbench.secure_store import (
     KeyringKeyProvider,
     SecureWorkbenchStore,
     migrate_plaintext_store,
 )
-from pocketfinancer_sms.workbench.service import WorkbenchService
-from pocketfinancer_sms.workbench.store import WorkbenchStore
+from stillcent_sms.workbench.service import WorkbenchService
+from stillcent_sms.workbench.store import WorkbenchStore
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +55,7 @@ def _store(tmp_path: Path, pool: str) -> tuple[WorkbenchStore, str]:
     timestamp = "2024-03-01T00:00:00Z"
     grouping = build_grouping(b"native-import-key" * 2, body, "SYNTH", timestamp)
     record = {
-        "contract": "pocketfinancer.corpus-record/1",
+        "contract": "stillcent.corpus-record/1",
         "source_id": source_id,
         "source": {"body": body, "sender": "SYNTH"},
         "source_metadata": {
@@ -102,7 +102,7 @@ def _bundle(
         "operation_id": operation_id,
         "source_ref_hash": source_ref,
         "operation": {"state": "retain_review"},
-        "configuration": {"contract": "pocketfinancer.processing-config/1"},
+        "configuration": {"contract": "stillcent.processing-config/1"},
         "deterministic_analysis": {
             "candidates": [
                 {"candidate_id": "amt_synthetic"},
@@ -127,7 +127,7 @@ def _bundle(
                 ]
             },
             {
-                "contract": "pocketfinancer.user-feedback/2",
+                "contract": "stillcent.user-feedback/2",
                 "field_corrections": [
                     {
                         "field": "amount",
@@ -155,13 +155,13 @@ def _bundle(
         ],
     }
     plaintext = json.dumps(
-        {"contract": "pocketfinancer.native-trace-payload/1", "records": [record]},
+        {"contract": "stillcent.native-trace-payload/1", "records": [record]},
         sort_keys=True,
         separators=(",", ":"),
     ).encode()
     ciphertext = b"synthetic-authenticated-ciphertext"
     envelope: dict = {
-        "contract": "pocketfinancer.native-trace-bundle/1",
+        "contract": "stillcent.native-trace-bundle/1",
         "transfer_id": str(uuid.uuid4()),
         "created_at_epoch_ms": 1_700_000_000_000,
         "source_platform": "ios",
@@ -222,7 +222,7 @@ def test_native_import_keeps_provenance_64bit_money_and_candidate_misses_separat
 def test_native_import_accepts_unified_extractor_and_user_feedback_v3(
     tmp_path: Path,
 ) -> None:
-    from pocketfinancer_sms.extractor import SourceSpan
+    from stillcent_sms.extractor import SourceSpan
 
     store, source_id = _store(tmp_path, "annotation_training")
     source_ref = hashlib.sha256(source_id.encode()).hexdigest()
@@ -233,15 +233,15 @@ def test_native_import_accepts_unified_extractor_and_user_feedback_v3(
         "operation_id": operation_id,
         "source_ref_hash": source_ref,
         "operation": {"state": "retain_review"},
-        "configuration": {"contract": "pocketfinancer.processing-config/1"},
+        "configuration": {"contract": "stillcent.processing-config/1"},
         "deterministic_analysis": {"candidates": [], "cues": []},
         "extractor_output": {"decision": "abstain"},
-        "processing_result": {"contract": "pocketfinancer.processing-result/3", "status": "review"},
+        "processing_result": {"contract": "stillcent.processing-result/3", "status": "review"},
         "persistence_decision": {"result": "review_required"},
         "processing_trace": [],
         "native_feedback": [
             {
-                "contract": "pocketfinancer.user-feedback/3",
+                "contract": "stillcent.user-feedback/3",
                 "field_revisions": [
                     {
                         "field": "amount",
@@ -262,17 +262,17 @@ def test_native_import_accepts_unified_extractor_and_user_feedback_v3(
         ],
     }
     plaintext = json.dumps(
-        {"contract": "pocketfinancer.native-trace-payload/1", "records": [record]},
+        {"contract": "stillcent.native-trace-payload/1", "records": [record]},
         sort_keys=True,
         separators=(",", ":"),
     ).encode()
     ciphertext = b"synthetic-v3-ciphertext"
     envelope = {
-        "contract": "pocketfinancer.native-trace-bundle/1",
+        "contract": "stillcent.native-trace-bundle/1",
         "transfer_id": str(uuid.uuid4()),
         "created_at_epoch_ms": 1_700_000_000_000,
         "source_platform": "android",
-        "release_id": "pocketfinancer.sms-pipeline/1",
+        "release_id": "stillcent.sms-pipeline/1",
         "release_manifest_sha256": RELEASE_HASH,
         "explicit_consent": True,
         "purpose": "local_workbench_inspection",
@@ -454,7 +454,7 @@ def test_secure_export_requires_consent_and_writes_only_ciphertext(
         def encrypt(self, nonce: bytes, plaintext: bytes, associated_data: bytes) -> bytes:
             assert len(nonce) == 12
             assert plaintext
-            assert associated_data == b"pocketfinancer.workbench-export/2"
+            assert associated_data == b"stillcent.workbench-export/2"
             return hashlib.sha256(plaintext).digest()
 
     real_import = secure_store.importlib.import_module

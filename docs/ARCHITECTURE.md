@@ -1,10 +1,10 @@
 # Unified SMS Processing Architecture
 
-PocketFinancer processes financial SMS on-device using a single unified contract
-release (`pocketfinancer.sms-pipeline/1`) shared across Python, Android
-([pocket-financer-android](https://github.com/pocket-financer/pocket-financer-android),
+StillCent processes financial SMS on-device using a single unified contract
+release (`stillcent.sms-pipeline/1`) shared across Python, Android
+([stillcent-android](https://github.com/stillcent/stillcent-android),
 `llama.cpp` + GGUF), and iOS
-([pocket-financer-ios](https://github.com/pocket-financer/pocket-financer-ios),
+([stillcent-ios](https://github.com/stillcent/stillcent-ios),
 Apple `FoundationModels` guided generation).
 
 The local small language model (SLM) performs semantic classification and
@@ -23,13 +23,13 @@ flowchart TD
     C --> D["4. SLM extraction (sms-extractor/1 or apple-fm-flat/1)"]
     D --> F["5. Strict parse + Unicode-scalar grounding"]
     F -->|"valid none"| E2["tombstoned_none (body cleared)"]
-    F -->|"abstain / invalid / error / cancelled"| R["Review (pocketfinancer.review-case/2)"]
+    F -->|"abstain / invalid / error / cancelled"| R["Review (stillcent.review-case/2)"]
     F -->|"valid posted"| G["6. Account resolution + 5-min duplicate check"]
     G -->|"1 owned account & clear"| T["Transactions (atomic persistence + settlement)"]
     G -->|"unresolved / ambiguous / duplicate"| R
 ```
 
-### 1. Same-source admission (`src/pocketfinancer_sms/admission.py`)
+### 1. Same-source admission (`src/stillcent_sms/admission.py`)
 
 Connector-scoped reliable source identity (`admission_action`) decides before
 inference whether an incoming message is `new`, `resume` (ready work resumes its
@@ -40,7 +40,7 @@ Review or spawns a parallel model call), `reuse` (settled or interrupted work),
 are integrity checks only, never source identities. Conformance vectors live in
 [tests/sms_processing/golden/admission-v1.json](../tests/sms_processing/golden/admission-v1.json).
 
-### 2. Deterministic fail-open prefilter (`src/pocketfinancer_sms/prefilter.py`)
+### 2. Deterministic fail-open prefilter (`src/stillcent_sms/prefilter.py`)
 
 `sms-prefilter/1` inspects only the immutable SMS body (never sender, metadata,
 or model state) and excludes unambiguously non-transactional messages before
@@ -61,15 +61,15 @@ purged (`body_retained=False`). Any uncertainty passes (`pass`, `eligible`).
 All 54 cross-platform conformance vectors live in
 [tests/sms_processing/golden/prefilter-vectors.json](../tests/sms_processing/golden/prefilter-vectors.json).
 
-### 3. Advisory structural analyzer (`src/pocketfinancer_sms/analyzer.py`)
+### 3. Advisory structural analyzer (`src/stillcent_sms/analyzer.py`)
 
-`DeterministicSmsAnalyzer` (`pocketfinancer.sms-analysis/2`, behavior
-`pocketfinancer.structural-sms-analyzer/2`) uses configured profiles
+`DeterministicSmsAnalyzer` (`stillcent.sms-analysis/2`, behavior
+`stillcent.structural-sms-analyzer/2`) uses configured profiles
 (`core-en`, `india`, `currency`) to detect candidate amounts, directions,
 accounts, counterparties, payment rails, and risk cues (`failure`, `negation`,
 `pending`, `due`, `request`, `expectation`, `authorization_hold`, etc.). Output
 is strictly advisory (`advisory_evidence` in
-`pocketfinancer.sms-extractor-input/1`)—never an allowlist or validity gate.
+`stillcent.sms-extractor-input/1`)—never an allowlist or validity gate.
 
 ### 4. Local SLM extraction (`configs/sms_processing/`)
 
@@ -83,7 +83,7 @@ Runtime policy (`release-manifest.json` & `profiles/extractor-validation.json`):
   fences late output)
 
 Two wire transports share the exact same host semantic contract
-`pocketfinancer.sms-extractor/1`:
+`stillcent.sms-extractor/1`:
 
 - **GGUF / Android (`direct_json`)**: Uses embedded GGUF chat template,
   [prompts/sms-extractor.txt](../configs/sms_processing/prompts/sms-extractor.txt),
@@ -94,7 +94,7 @@ Two wire transports share the exact same host semantic contract
   [prompts/apple-fm-sms-extractor.txt](../configs/sms_processing/prompts/apple-fm-sms-extractor.txt)
   and the 18-field guided schema
   [schemas/apple-fm-flat.schema.json](../configs/sms_processing/schemas/apple-fm-flat.schema.json),
-  projected without repair to `pocketfinancer.sms-extractor/1` via
+  projected without repair to `stillcent.sms-extractor/1` via
   `project_apple_fm_flat_output(...)`.
 
 ### 5. Strict host parsing, grounding & exact money (`extractor.py`, `currency.py`)
@@ -133,7 +133,7 @@ Failed validations salvage independently grounded fields into `ReviewCase` via
 
 ### 6. Account resolution, duplicate window & routing (`account_resolution.py`, `processing.py`)
 
-- **Account resolution** (`pocketfinancer.account-resolution-profile/1`):
+- **Account resolution** (`stillcent.account-resolution-profile/1`):
   `resolve_account` checks the local owned account catalog (`bank_account`,
   `card`, `vpa`). Exactly one owned match (`uniquely_resolved`) is required for
   automatic persistence; unresolved or ambiguous matches route to Review. The
@@ -153,9 +153,9 @@ Failed validations salvage independently grounded fields into `ReviewCase` via
     body purged)
   - `abstain`, validation failure, runtime error/truncation, interruption,
     unresolved/ambiguous account, or duplicate match -> `review`
-    (`pocketfinancer.review-case/2`, append-only
-    `pocketfinancer.user-feedback/3`, and hash-chained
-    `pocketfinancer.processing-trace/3`).
+    (`stillcent.review-case/2`, append-only
+    `stillcent.user-feedback/3`, and hash-chained
+    `stillcent.processing-trace/3`).
 
 ## Cross-platform contract distribution
 
@@ -181,14 +181,14 @@ copies or verifies Android assets, iOS assets, and `prefilter-vectors.json`.
 Any future fine-tuning pipeline will be built cleanly as a model-agnostic module
 consuming committed annotations from the local encrypted workbench:
 
-1. **Source truth**: Human annotations stored under `pocketfinancer.canonical-label/2`
-   (`CanonicalLabelV2` in `src/pocketfinancer_sms/labels.py`, schema
+1. **Source truth**: Human annotations stored under `stillcent.canonical-label/2`
+   (`CanonicalLabelV2` in `src/stillcent_sms/labels.py`, schema
    `configs/sms_processing/schemas/canonical-label.schema.json`).
 2. **Strict target projection**: Only `submitted` or `adjudicated` labels with
    `uncertain == False` and `operational_class != invalid_outgoing` pass
    `project_extractor_target(label, source)` (validated by
    `validate_canonical_label_v2`), producing clean
-   `pocketfinancer.sms-extractor/1` JSON training targets without consulting
+   `stillcent.sms-extractor/1` JSON training targets without consulting
    analyzer candidates.
 3. **Pool isolation**: Training and checkpoint selection consume
    `annotation_training` and `annotation_development` pools only, preserving

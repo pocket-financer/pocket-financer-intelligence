@@ -15,10 +15,10 @@ from .profiles import resolve_profiles
 from .types import Analysis, Candidate, Cue, Direction, EvidenceSpan
 
 
-EXTRACTOR_INPUT_CONTRACT = "pocketfinancer.alert-extractor-input/2"
-EXTRACTOR_CONTRACT = "pocketfinancer.alert-extractor/2"
-EXTRACTOR_VALIDATION_PROFILE = "pocketfinancer.extractor-validation-profile/1"
-EXTRACTOR_PROMPT = "pocketfinancer.extractor-prompt/2"
+EXTRACTOR_INPUT_CONTRACT = "stillcent.alert-extractor-input/2"
+EXTRACTOR_CONTRACT = "stillcent.alert-extractor/2"
+EXTRACTOR_VALIDATION_PROFILE = "stillcent.extractor-validation-profile/1"
+EXTRACTOR_PROMPT = "stillcent.extractor-prompt/2"
 RAW_OUTPUT_UTF8_BYTE_LIMIT = 16_384
 SUPPORTED_SOURCE_CHANNELS = frozenset({"sms", "app_notification", "email_notification"})
 
@@ -334,8 +334,8 @@ def build_extractor_input(
     if not isinstance(source, str) or not source:
         raise ValueError("extractor source must be a nonempty string")
     if analysis.contract not in {
-        "pocketfinancer.sms-analysis/2",
-        "pocketfinancer.alert-analysis/3",
+        "stillcent.sms-analysis/2",
+        "stillcent.alert-analysis/3",
     }:
         raise ValueError("extractor requires sms-analysis/2 or alert-analysis/3 advisory provenance")
     if hashlib.sha256(source.encode("utf-8")).hexdigest() != analysis.source_fingerprint:
