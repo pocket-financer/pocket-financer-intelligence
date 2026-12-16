@@ -16,9 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _make_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
     workspace = tmp_path / "workspace"
-    intel = workspace / "pocket-financer-intelligence"
-    android = workspace / "pocket-financer-android"
-    ios = workspace / "pocket-financer-ios"
+    intel = workspace / "stillcent-intelligence"
+    android = workspace / "stillcent-android"
+    ios = workspace / "stillcent-ios"
     shutil.copytree(ROOT / "configs" / "sms_processing", intel / "configs" / "sms_processing")
     golden_dest = intel / "tests" / "sms_processing" / "golden"
     golden_dest.mkdir(parents=True)

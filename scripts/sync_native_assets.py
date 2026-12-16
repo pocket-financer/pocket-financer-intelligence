@@ -260,7 +260,7 @@ def sync(
             android_files = {"release-manifest.json": manifest_raw}
             for rel_path in ANDROID_ASSETS:
                 android_files[rel_path] = _lf_bytes(sms_root / rel_path)
-            android_repo = workspace_root / "pocket-financer-android"
+            android_repo = workspace_root / "stillcent-android"
             _sync_tree(
                 android_files,
                 android_repo / "pipeline" / "src" / "main" / "assets" / "sms_processing",
@@ -277,7 +277,7 @@ def sync(
             ios_files = {"release-manifest.json": manifest_raw}
             for rel_path in IOS_ASSETS:
                 ios_files[rel_path] = _lf_bytes(sms_root / rel_path)
-            ios_repo = workspace_root / "pocket-financer-ios"
+            ios_repo = workspace_root / "stillcent-ios"
             _sync_tree(
                 ios_files,
                 ios_repo / "StillCent" / "Resources" / "SmsProcessing",
